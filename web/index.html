@@ -806,6 +806,7 @@ const selModeBtn=key(layHead,'','height:34px;width:64px;flex:none;font-size:11px
   try{localStorage.setItem('ma3wing.selmode',laySelMode)}catch(e){}paintSelMode();osc('Selection Mode: '+(laySelMode==='2d'?'2D Grid':'Linear'));});
 function paintSelMode(){selModeBtn.innerHTML=laySelMode==='2d'?'2D Grid':'Linear';selModeBtn.style.background=laySelMode==='2d'?'#5e5ce6':'';selModeBtn.style.color=laySelMode==='2d'?'#fff':'';}
 paintSelMode();
+key(layHead,'✂ Special','height:34px;width:84px;flex:none;font-size:11px;background:#5e5ce6;color:#fff',()=>openShapers());
 key(layHead,'⤢','height:34px;width:34px;flex:none',()=>resetLayZoom());
 key(layHead,'⇅','height:34px;width:34px;flex:none',()=>{layFlipY=!layFlipY;try{localStorage.setItem('ma3wing.layflip',layFlipY?'1':'0')}catch(e){}renderViews();});
 const layMain=el('div','flex:1;min-height:0;display:flex;gap:8px',layView);
