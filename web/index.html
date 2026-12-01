@@ -717,6 +717,29 @@ function goboKindOf(n){const a=(PINF[n]||[])[2]||'';const m=/^Gobo(\d)$/i.exec(a
   if(m)return 'G'+m[1];if(/pos|rot|spin|index/i.test(a))return 'ROT';return 'OTHER';}
 const GOBO_KINDS=[['G1','Gobo 1'],['G2','Gobo 2'],['G3','Gobo 3'],['ROT','Obrót'],['OTHER','Inne']];
 function shortType(t){return String(t).replace(/^(MAC|Mac|Robin|Robe|Martin|Clay Paky|GLP|Ayrton)\s+/,'');}
+// rotation presets without names: position relative to the "Stop" preset of the same fixture type + attribute
+// -> k<0: one direction (<, <<, <<<), k>0: the other (>, >>, >>>), 0 = stop
+function rotStep(n){
+  const inf=PINF[n];if(!inf||goboKindOf(n)!=='ROT')return null;
+  const P=POOLS['PRE3.'];const nm=n=>((P.items[n]||{}).name||'')+' '+((PINF[n]||[])[4]||'');
+  const grp=Object.keys(PINF).map(Number).filter(x=>PINF[x]&&PINF[x][0]===inf[0]&&PINF[x][2]===inf[2]&&P.items[x]).sort((a,b)=>a-b);
+  const si=grp.findIndex(x=>/\bstop\b/i.test(nm(x)));if(si<0)return null;
+  return grp.indexOf(n)-si;
+}
+function rotIcon(k,size){
+  const Y='#ffc71a',W='#e8e8e8',a=Math.abs(k),cw=k>0;
+  if(k===0)return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 50 50"><circle cx="25" cy="25" r="17" fill="none" stroke="'+W+'" stroke-width="2.5"/><rect x="18" y="18" width="14" height="14" rx="2" fill="'+W+'"/></svg>';
+  // circular arrow: 300° arc, filled head at the end, pointing in the direction of rotation
+  const R=17,C=25,t0=-90,t1=cw?t0+300:t0-300,rad=d=>d*Math.PI/180,P=d=>[C+R*Math.cos(rad(d)),C+R*Math.sin(rad(d))];
+  const p0=P(t0),p1=P(t1),dir=cw?1:-1,th=rad(t1),tg=[-Math.sin(th)*dir,Math.cos(th)*dir],nr=[Math.cos(th),Math.sin(th)];
+  const tip=[p1[0]+tg[0]*7,p1[1]+tg[1]*7],b1=[p1[0]+nr[0]*4.5,p1[1]+nr[1]*4.5],b2=[p1[0]-nr[0]*4.5,p1[1]-nr[1]*4.5];
+  const f=v=>v.toFixed(1);
+  const arc='<path d="M'+f(p0[0])+' '+f(p0[1])+' A'+R+' '+R+' 0 1 '+(cw?1:0)+' '+f(p1[0])+' '+f(p1[1])+'" fill="none" stroke="'+W+'" stroke-width="2.5"/>'+
+    '<path d="M'+f(tip[0])+' '+f(tip[1])+' L'+f(b1[0])+' '+f(b1[1])+' L'+f(b2[0])+' '+f(b2[1])+' Z" fill="'+W+'"/>';
+  let ch='';const c=Math.min(a,3),w=7,x0=25-(c*w)/2;
+  for(let i=0;i<c;i++){const x=x0+i*w;ch+=cw?'<path d="M'+x+' 19 L'+(x+6)+' 25 L'+x+' 31" fill="none" stroke="'+Y+'" stroke-width="3"/>':'<path d="M'+(x+6)+' 19 L'+x+' 25 L'+(x+6)+' 31" fill="none" stroke="'+Y+'" stroke-width="3"/>';}
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 50 50">'+arc+ch+'</svg>';
+}
 function renderGobo(){
   goboArea.innerHTML='';
   const P=POOLS['PRE3.'],all=(P.list||Object.keys(P.items).map(Number)).slice().sort((x,y)=>x-y);
@@ -748,9 +771,11 @@ function renderGobo(){
   list.slice(goboPg*PER,(goboPg+1)*PER).forEach(n=>{
     const it=P.items[n]||{},inf=PINF[n]||[],img=inf[3]||'',setName=inf[4]||'';
     const generic=!it.name||/^Preset \d+$/i.test(it.name);
-    const label=generic&&setName&&!/^no feature$/i.test(setName)?setName:(it.name||'Preset 3.'+n);
+    const rk=rotStep(n);
+    let label=generic&&setName&&!/^no feature$/i.test(setName)?setName:(it.name||'Preset 3.'+n);
+    if(rk!==null&&generic&&!setName)label=rk===0?'Stop':(rk<0?'<'.repeat(Math.min(-rk,3)):'>'.repeat(Math.min(rk,3)))+(Math.abs(rk)>3?' '+Math.abs(rk):'');
     const isOpen=/open/i.test(label)||/^open$/i.test(setName);
-    const icon=setIcon({img:img,name:isOpen?'open':label},44)||fxIcon(it.name||label,44)||fxIcon(setName,44)||'<span style="display:inline-block;width:44px;height:44px"></span>';
+    const icon=(rk!==null?rotIcon(rk,44):'')||setIcon({img:img,name:isOpen?'open':label},44)||fxIcon(it.name||label,44)||fxIcon(setName,44)||'<span style="display:inline-block;width:44px;height:44px"></span>';
     const b=tapKey(grid,'<span style="position:absolute;left:4px;top:2px;font-size:10px;opacity:.85">3.'+n+'</span>'+
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:3px">'+icon+
       '<span style="font-size:10px;line-height:1.1;max-height:2.2em;overflow:hidden;text-align:center;white-space:normal;word-break:break-word;max-width:100%;padding:0 3px;box-sizing:border-box">'+esc(label.replace(/\s+select$/i,''))+'</span></div>',
