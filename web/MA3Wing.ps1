@@ -197,6 +197,7 @@ if (Test-Path $CacheFile) {
 }
 # --- obrazki gobo: indeks plikow z instalacji / biblioteki MA (budowany przy pierwszym zapytaniu) ---
 $goboIndex = $null
+$goboLoose = $null
 $goboMiss = 0
 function Find-GoboImage([string]$name) {
     if ($null -eq $script:goboIndex) {
@@ -218,6 +219,12 @@ function Find-GoboImage([string]$name) {
         Write-Host "  obrazki gobo: znaleziono $($script:goboIndex.Count) plikow w: $($roots -join ' | ')" -ForegroundColor DarkGray
         $robe = @($script:goboIndex.Keys | Where-Object { $_ -like 'robe@*' }).Count
         Write-Host "  obrazki gobo: w tym Robe@*: $robe" -ForegroundColor DarkGray
+        $vip = @($script:goboIndex.Keys | Where-Object { $_ -match 'viper|usergobo|user_gobo' })
+        Write-Host "  obrazki gobo: pliki z 'viper' w nazwie: $($vip.Count)" -ForegroundColor DarkGray
+        $vip | Select-Object -First 8 | ForEach-Object { Write-Host "    $_ -> $($script:goboIndex[$_][0])" -ForegroundColor DarkGray }
+        # indeks bez rozszerzenia i znakow specjalnych (gdy MA zapisze plik pod troche inna nazwa)
+        $script:goboLoose = @{}
+        foreach ($k in $script:goboIndex.Keys) { $l = ([IO.Path]::GetFileNameWithoutExtension($k)) -replace '[^a-z0-9]', ''; if (-not $script:goboLoose.ContainsKey($l)) { $script:goboLoose[$l] = $script:goboIndex[$k][0] } }
     }
     # $name = sciezka z MA, np. gobo/martin/xyz.png -> szukamy po nazwie pliku, przy kilku trafieniach po koncowce sciezki
     $rel = $name.Replace('/', '\')
@@ -227,6 +234,10 @@ function Find-GoboImage([string]$name) {
     if ($list) {
         $f = $list | Where-Object { $_.ToLowerInvariant().EndsWith('\' + $rel) } | Select-Object -First 1
         if (-not $f) { $f = $list[0] }
+    }
+    if (-not $f -and $script:goboLoose) {
+        $l = ([IO.Path]::GetFileNameWithoutExtension($base)) -replace '[^a-z0-9]', ''
+        if ($script:goboLoose.ContainsKey($l)) { $f = $script:goboLoose[$l] }
     }
     if (-not $f -and $script:goboMiss -lt 5) { $script:goboMiss++; Write-Host "  obrazek gobo nie znaleziony: $name" -ForegroundColor Yellow }
     return $f
