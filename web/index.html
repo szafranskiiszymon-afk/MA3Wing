@@ -455,7 +455,7 @@ let curGroup='Dimmer',encPage=0;
 const encFine=[false,false,false,false,false],encAcc=[0,0,0,0,0],encSlot=[null,null,null,null,null];
 let encLabs=[],fgBtns={},fgBar,pgLab;
 function groupAttrs(g){
-  if(maAttrs.length){return maAttrs.filter(a=>a.g===g).map(a=>({name:a.name,pretty:a.pretty,min:a.min,max:a.max,sets:a.sets}));}
+  if(maAttrs.length){return maAttrs.filter(a=>a.g===g).map(a=>({name:a.name,pretty:a.pretty,min:a.min,max:a.max,sets:a.sets,feat:a.feat||'',fns:a.fns||[]}));}
   return (FG_DEFAULT[g]||[]).map(n=>({name:n,pretty:n}));
 }
 function groupsAvailable(){
@@ -463,12 +463,21 @@ function groupsAvailable(){
   const set=[];maAttrs.forEach(a=>{if(set.indexOf(a.g)<0)set.push(a.g);});
   return FG_ORDER.filter(g=>set.indexOf(g)>=0).concat(set.filter(g=>FG_ORDER.indexOf(g)<0));
 }
+// encoder "cards" like MA: one card per feature of the group (Prism, Frost, Iris...), more than 5 attributes -> more cards
+const encFnSel={};   // attribute -> chosen channel function (calculator), shown on the encoder label
+function encPages(g){const list=groupAttrs(g),feats=[];
+  list.forEach(a=>{const f=a.feat||'';let F=feats.find(x=>x.f===f);if(!F)feats.push(F={f:f,attrs:[]});F.attrs.push(a);});
+  const out=[];feats.forEach(F=>{for(let i=0;i<F.attrs.length;i+=5)out.push({feat:F.f,attrs:F.attrs.slice(i,i+5),part:i/5,parts:Math.ceil(F.attrs.length/5)});});
+  if(feats.length<=1&&!(feats[0]&&feats[0].f)){out.length=0;for(let i=0;i<list.length;i+=5)out.push({feat:'',attrs:list.slice(i,i+5),part:0,parts:1});}
+  return out.length?out:[{feat:'',attrs:[],part:0,parts:1}];}
+function encLabel(a){if(!a)return '—';const c=encFnSel[a.name];const f=c!=null&&(a.fns||[]).find(x=>x.cf===c);return f?a.pretty+' · '+f.pretty:a.pretty;}
 function renderEncoders(){
-  const list=groupAttrs(curGroup),pages=Math.max(1,Math.ceil(list.length/5));
+  const P=encPages(curGroup),pages=P.length;
   if(encPage>=pages)encPage=pages-1;
-  for(let i=0;i<5;i++){encSlot[i]=list[encPage*5+i]||null;if(encLabs[i])encLabs[i].textContent=encSlot[i]?encSlot[i].pretty:'—';}
+  const pg=P[encPage];
+  for(let i=0;i<5;i++){encSlot[i]=pg.attrs[i]||null;if(encLabs[i])encLabs[i].textContent=encLabel(encSlot[i]);}
   Object.keys(fgBtns).forEach(g=>{const b=fgBtns[g];const on=g===curGroup;b.style.background=on?'#ffc71a':'#2b2b2f';b.style.color=on?'#1a1400':'#e5e5ea';});
-  if(pgLab)pgLab.textContent=(encPage+1)+'/'+pages;
+  if(pgLab){pgLab.textContent=pg.feat?pg.feat+(pg.parts>1?' '+(pg.part+1):''):(encPage+1)+'/'+pages;pgLab.title=(encPage+1)+'/'+pages;}
 }
 function renderGroupBar(){
   if(!fgBar)return;fgBar.innerHTML='';fgBtns={};
@@ -479,13 +488,18 @@ function renderGroupBar(){
   renderEncoders();
 }
 let attrTimer=null;
+// readable function name when MA gives only the attribute name: Prism1PosRotate -> "Prism1 Rotate", EFFECTINDEX -> "Index"
+function fnPretty(pr,attr){pr=pr||attr||'';if(pr!==attr)return pr;
+  let t=pr.replace(/^EFFECT/i,'').replace(/Pos(Rotate)$/,' Rotate').replace(/Pos$/,' Pos').replace(/([a-z])([A-Z])/g,'$1 $2');
+  t=t.toLowerCase()===t.toUpperCase()?pr:t;return /^[A-Z]+$/.test(t)?t.charAt(0)+t.slice(1).toLowerCase():t;}
 // entries are kept even when the count drops to 0: the bridge only sends changed lines, so when the same
 // fixture is selected again only ATTRN comes back and the stored lines must be reused
 const attrStore=[];
 function attrFeedback(k,v){
   if(k==='ATTRN'){maAttrN=parseInt(v,10)||0;}
   else{const i=parseInt(k.slice(4),10)-1;if(i>=0){const q=v.split('|');const name=q[1]||'';
-    attrStore[i]={g:q[0]||guessGroup(name),name:name,pretty:q[2]||name,min:q[3]||'',max:q[4]||'',sets:q[5]?q[5].split(';').filter(Boolean):[]};}}
+    attrStore[i]={g:q[0]||guessGroup(name),name:name,pretty:q[2]||name,min:q[3]||'',max:q[4]||'',sets:q[5]?q[5].split(';').filter(Boolean):[],
+      feat:q[6]||'',fns:(q[7]||'').split('^').filter(Boolean).map(x=>{const y=x.split('~');return {cf:+y[0],attr:y[1]||'',pretty:fnPretty(y[2],y[1]),mode:y[3]||'',from:y[4]||'',to:y[5]||''};})};}}
   clearTimeout(attrTimer);attrTimer=setTimeout(()=>{maAttrs=attrStore.slice(0,Math.max(0,maAttrN)).filter(Boolean);renderGroupBar();},60);
 }
 function encFlush(){
@@ -508,8 +522,15 @@ cs.insertBefore(fgRow,er);
 fgBar=el('div','display:flex;gap:4px;flex:1;min-width:0',fgRow);
 const shBtn=key(fgRow,'✂ Shapers','height:30px;width:84px;flex:none;font-size:11px;display:none;background:#5e5ce6;color:#fff',()=>openShapers());
 key(fgRow,'◀','height:30px;width:34px;flex:none',()=>{if(encPage>0){encPage--;renderEncoders();}});
-pgLab=el('div','width:34px;text-align:center;color:#a1a1a6;flex:none',fgRow,'1/1');pgLab.className='mono';
-key(fgRow,'▶','height:30px;width:34px;flex:none',()=>{const n=Math.ceil(groupAttrs(curGroup).length/5);if(encPage<n-1){encPage++;renderEncoders();}});
+pgLab=key(fgRow,'1/1','height:30px;width:96px;flex:none;font-size:11px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',()=>openCards());
+key(fgRow,'▶','height:30px;width:34px;flex:none',()=>{const n=encPages(curGroup).length;if(encPage<n-1){encPage++;renderEncoders();}});
+// card picker: all cards of the current feature group
+function openCards(){const P=encPages(curGroup);if(P.length<2)return;
+  const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9',stage);
+  w.addEventListener('pointerdown',e=>{if(e.target===w){e.preventDefault();w.remove();}});
+  const b=el('div','margin-bottom:190px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:12px;padding:10px;display:grid;grid-template-columns:repeat(4,150px);gap:6px',w);b.classList.add('mabody');
+  P.forEach((p,i)=>key(b,esc(p.feat||('Karta '+(i+1)))+(p.parts>1?' '+(p.part+1):'')+'<br><span class="sub" style="white-space:normal">'+esc(p.attrs.map(a=>a.pretty).join(', '))+'</span>',
+    'height:58px;white-space:normal;font-size:13px;line-height:1.15'+(i===encPage?';background:#ffc71a;color:#1a1400':''),()=>{encPage=i;renderEncoders();w.remove();}));}
 for(let i=0;i<5;i++){
   const wrap=el('div','position:relative;width:92px;height:104px',er);wrap.className='encw';
   const e=el('div','width:92px;height:92px',wrap,'<div class="in"><b></b></div>');e.className='enc';
@@ -1292,7 +1313,9 @@ function calcKey(t){
 }
 function calcPlease(){
   const a=calcAttr(),v=calcTxt.trim();if(!v){closeCalc();return;}
-  if(calcMode==='val'){if(a)cmdSend('Attribute "'+a.name+'" At '+v);closeCalc();return;}
+  if(calcMode==='val'){if(a){const c=encFnSel[a.name];
+      if(c!=null&&CAP_ENC&&/^-?[0-9.]+$/.test(String(v).trim()))sendFn(a.name,c,String(v).trim());   // value inside the chosen function
+      else cmdSend('Attribute "'+a.name+'" At '+v);}closeCalc();return;}
   calcTime(v);
 }
 [['7'],['8'],['9'],['+'],['Back'],['4'],['5'],['6'],['Thru'],['Clear'],['1'],['2'],['3'],['-'],['%'],['0'],['.'],['/'],['*'],['+/-']].forEach(a=>{
@@ -1309,6 +1332,8 @@ function calcTime(v){
   calcTxt='';calcShow();closeCalc();
 }
 function presetTypeFor(a){if(!a)return 0;const g=(maAttrs.find(x=>x.name===a.name)||{}).g||guessGroup(a.name);return g==='Position'?2:(g==='Focus'?6:0);}
+let fnSeq=0;
+function sendFn(attr,cf,val){if(!wsOk)return;fnSeq++;try{ws.send('!encfn\t-\t'+fnSeq+'|'+attr+'|'+cf+(val!=null?'|'+val:''));}catch(e){}osc('Funkcja: '+attr+' → '+cf);}
 function renderCalc(){
   const a=calcAttr();
   if(!a){cTitleT.innerHTML='Brak atrybutu na tym enkoderze';cList.innerHTML='';cTabs.innerHTML='';return;}
@@ -1333,10 +1358,19 @@ function renderCalc(){
   cTabs.innerHTML='';
   const tabs=[['sets','Channel Sets']];if(pt)tabs.push(['presets','Presety '+(pt===2?'Position':'Focus')]);
   tabs.forEach(t=>{const on=t[0]===calcTab;key(cTabs,t[1],'height:34px;width:160px;flex:none'+(on?';background:#ffc71a;color:#1a1400':''),()=>{calcTab=t[0];calcPage=0;renderCalc();});});
+  // channel functions of this attribute (like MA's encoder popup: Index / Prism1 Pos / Rotate 1 ...)
+  const fns=a.fns||[];
+  if(fns.length>1){const sel=encFnSel[a.name];
+    const fr=el('div','display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto',cTabs);
+    fns.forEach(f=>{const on=sel===f.cf;
+      key(fr,esc(f.pretty)+(f.mode?'<br><span class="sub">'+esc(f.mode)+'</span>':''),'height:34px;min-width:96px;flex:none;font-size:11px;line-height:1.05;white-space:nowrap;padding:0 6px'+(on?';background:#5e5ce6;color:#fff':''),
+        ()=>{encFnSel[a.name]=on?undefined:f.cf;if(!on)sendFn(a.name,f.cf);calcPage=0;renderCalc();renderEncoders();});});}
   let items=[];
+  const fsel=fns.find(f=>f.cf===encFnSel[a.name]);
   if(calcTab==='sets')items=(a.sets||[]).map((s,si)=>{const q=s.split('~');
+    if(fsel&&q.length>=3&&!(q[0]===fsel.attr&&(q[6]||'')===(fsel.mode||'')))return null;   // only the chosen function's sets
     if(q.length>=3&&q[2]!=='')return {label:q[1],sub:q[6]?'▸ '+q[6]:q[0],fn:q[0],img:q[3]||'',rgb:q[4]||'',run:()=>cmdSend('Attribute "'+a.name+'" At '+'ChannelSet '+(si+1))};   // set number = position in MA's list of named sets (tested on Pointe: keeps prism mode)
-    return {label:s,sub:a.pretty||a.name,run:()=>cmdSend('Attribute "'+a.name+'" At ChannelSet "'+s.replace(/"/g,'')+'"')};});
+    return {label:s,sub:a.pretty||a.name,run:()=>cmdSend('Attribute "'+a.name+'" At ChannelSet "'+s.replace(/"/g,'')+'"')};}).filter(Boolean);
   else{const P=POOLS['PRE'+pt+'.'];items=(P.list||[]).map(n=>({label:(P.items[n]||{}).name||('Preset '+pt+'.'+n),sub:pt+'.'+n,col:(P.items[n]||{}).col,run:()=>objTap('Preset '+pt+'.'+n,'At Preset '+pt+'.'+n)}));}
   const per=15,pages=Math.max(1,Math.ceil(items.length/per));if(calcPage>=pages)calcPage=pages-1;
   cList.innerHTML='';

@@ -77,8 +77,10 @@ end
 -- Wynik: "funkcja~nazwa~dmx24;..." - iPad ustawia set przez: Attribute "X" At Absolute Decimal24 <dmx>
 local function channelInfoRaw(lc)
     local sets, mn, mx = {}, nil, nil
+    local cfMode, cfi = {}, 0
     local idx = 0      -- numer channel setu w calym kanale (jak w MA: At ChannelSet <nr> trzyma tryb kanalu)
     for _, cf in ipairs(children(lc)) do
+        cfi = cfi + 1
         local fattr = tostring(prop(cf, 'attribute') or prop(cf, 'name') or '')
         if fattr == 'NoFeature' then idx = idx + #children(cf) end
         -- tryb funkcji: kanal glowny (mode master) w zakresie modefrom..modeto -> nazwa jego channel setu (np. "6 facet prism<>")
@@ -107,6 +109,7 @@ local function channelInfoRaw(lc)
                 end
             end
         end)
+        cfMode[cfi] = modeLbl
         if fattr ~= 'NoFeature' then
             if mn == nil then
                 mn = tonumber(prop(cf, 'physicalfrom')); mx = tonumber(prop(cf, 'physicalto'))
@@ -135,17 +138,34 @@ local function channelInfoRaw(lc)
     end
     local f = function(v) if v == nil then return '' end return string.format('%g', v) end
     if mn ~= nil and mx ~= nil and mn > mx then mn, mx = mx, mn end
-    return f(mn), f(mx), table.concat(sets, ';')
+    -- lista funkcji kanalu (jak karty enkodera w MA): "nr0~atrybut~nazwa~tryb~od~do" rozdzielone ^
+    local fns = {}
+    for i, cf in ipairs(children(lc)) do
+        local fa = tostring(prop(cf, 'attribute') or '')
+        if fa ~= '' and fa ~= 'NoFeature' then
+            local pretty = fa
+            pcall(function()
+                local ai = GetAttributeIndex(fa)
+                local ad = ShowData().LivePatch.AttributeDefinitions.Attributes[ai + 1]
+                local pr = ad and tostring(prop(ad, 'pretty') or '')
+                if pr and pr ~= '' then pretty = pr end
+            end)
+            local ml = cfMode[i] or ''
+            fns[#fns + 1] = (i - 1) .. '~' .. clean(fa) .. '~' .. clean(pretty):gsub('[~%^|;]', ' ') .. '~' .. ml:gsub('[~%^|;]', ' ') .. '~' ..
+                f(tonumber(prop(cf, 'physicalfrom'))) .. '~' .. f(tonumber(prop(cf, 'physicalto')))
+        end
+    end
+    return f(mn), f(mx), table.concat(sets, ';'), table.concat(fns, '^')
 end
 local csCache = {}
 local function channelInfo(ui)
     local lc = logicalChannel(ui)
-    if lc == nil then return '', '', '' end
+    if lc == nil then return '', '', '', '' end
     local okk, key = pcall(function() return lc:ToAddr() end)
-    if okk and key and csCache[key] then local c = csCache[key]; return c[1], c[2], c[3] end
-    local a, b, c = channelInfoRaw(lc)
-    if okk and key then csCache[key] = {a, b, c} end
-    return a, b, c
+    if okk and key and csCache[key] then local c = csCache[key]; return c[1], c[2], c[3], c[4] end
+    local a, b, c, d = channelInfoRaw(lc)
+    if okk and key then csCache[key] = {a, b, c, d} end
+    return a, b, c, d
 end
 -- numery zaznaczonych urzadzen (w kolejnosci zaznaczenia), np. "101,102,121"
 local function selectionList()
@@ -179,16 +199,17 @@ local function attrsOf(sf, onlyGroups)
             if name ~= '' and not seen[name] then
                 seen[name] = true
                 local pretty = tostring(prop(a, 'pretty') or name)
-                local grp = ''
+                local grp, fname = '', ''
                 local feat = prop(a, 'feature')
                 if type(feat) ~= 'string' and feat ~= nil then
+                    fname = tostring(prop(feat, 'pretty') or prop(feat, 'name') or '')
                     local okp, par = pcall(function() return feat:Parent() end)
                     if okp and par ~= nil then grp = tostring(prop(par, 'name') or '') end
                 end
                 if onlyGroups == nil or onlyGroups[grp] or name:match('^Prism') then
-                    local okc, mn, mx, sets = pcall(channelInfo, ui)
-                    if not okc then mn, mx, sets = '', '', '' end
-                    list[#list + 1] = { grp, name, pretty, mn, mx, sets }
+                    local okc, mn, mx, sets, fns = pcall(channelInfo, ui)
+                    if not okc then mn, mx, sets, fns = '', '', '', '' end
+                    list[#list + 1] = { grp, name, pretty, mn, mx, sets, clean(fname), fns or '' }
                 end
             end
         end
@@ -675,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v32): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v33): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -745,6 +766,52 @@ local function encTick()
         if t ~= lastEncFile then lastEncFile = t; encFeed(t) end
     end
 end
+-- wybor funkcji kanalu z iPada (karty enkodera): "seq|Atrybut|nr0"
+local function fnApply(attr, cf, val)
+    local ok, idx = pcall(SelectionFirst)
+    local guard, done = 0, 0
+    while ok and idx ~= nil and guard < 2000 do
+        guard = guard + 1
+        local okc, chans = pcall(GetUIChannels, idx)
+        if okc and type(chans) == 'table' then
+            for _, ui in ipairs(chans) do
+                local oka, a = pcall(GetAttributeByUIChannel, ui)
+                if oka and a and tostring(prop(a, 'name')) == attr then
+                    local lc = logicalChannel(ui)
+                    local f = lc and children(lc)[cf + 1]
+                    if f then
+                        local okp, p = pcall(GetProgPhaser, ui, false)
+                        local st = okp and type(p) == 'table' and p[1] or nil
+                        if val ~= nil or not (type(st) == 'table' and st.channel_function == cf) then
+                            local v = val or tonumber(prop(f, 'default'))
+                            local a1, a2 = tonumber(prop(f, 'physicalfrom')), tonumber(prop(f, 'physicalto'))
+                            if v == nil then v = a1 or 0 end
+                            if a1 and a2 then v = math.max(math.min(a1, a2), math.min(math.max(a1, a2), v)) end
+                            if pcall(SetProgPhaserValue, ui, 0, { absolute = v, channel_function = cf }) then done = done + 1 end
+                        end
+                    end
+                    break
+                end
+            end
+        end
+        ok, idx = pcall(SelectionNext, idx)
+    end
+end
+local lastFn = nil
+local function fnFeed(t)
+    if t == nil or t == '' or t == lastFn then return end
+    local first = (lastFn == nil)
+    lastFn = t
+    if first then return end
+    local _, attr, cf, rest = t:match('^([^|]*)|([^|]+)|(%-?%d+)(.*)$')
+    local val = rest and tonumber((rest:gsub('^|', '')))
+    if attr then pcall(fnApply, attr, tonumber(cf), val) end
+end
+local function fnTick()
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
+    if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
+end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
 local function userVar(n)
@@ -760,6 +827,8 @@ local function varTick()
         if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
         lastVarEsc = e
     end
+    local fv = userVar('MA3W_ENCFN')
+    if fv ~= nil then fnFeed(pdec(fv)) end
     local en = userVar('MA3W_ENC')
     if en ~= nil and en ~= lastVarEnc then lastVarEnc = en; encFeed(pdec(en)) end
     local c = userVar('MA3W_CL')
@@ -811,7 +880,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     put('CAP', 'enc')
     put('ATTRN', #attrs)
     for i, a in ipairs(attrs) do
-        put('ATTR' .. i, a[1] .. '|' .. a[2] .. '|' .. a[3] .. '|' .. (a[4] or '') .. '|' .. (a[5] or '') .. '|' .. (a[6] or ''))
+        put('ATTR' .. i, a[1] .. '|' .. a[2] .. '|' .. a[3] .. '|' .. (a[4] or '') .. '|' .. (a[5] or '') .. '|' .. (a[6] or '') .. '|' .. (a[7] or '') .. '|' .. (a[8] or ''))
     end
     return L
 end
@@ -873,9 +942,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v32), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v33), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v32), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v33), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -895,7 +964,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick(); encTick() end
+        if not net then mirrorTick(); escTick(); encTick(); fnTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
