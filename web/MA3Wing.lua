@@ -274,7 +274,7 @@ local function execInfo()
 end
 
 -- zawartosc pul: grupy i presety (numer -> nazwa|kolor) + lista istniejacych numerow
-local PRESET_POOLS = {2, 3, 4, 6}    -- 2 = Position, 3 = Gobo, 4 = Color, 6 = Focus
+local PRESET_POOLS = {2, 3, 4, 6, 21, 22, 23, 24, 25}    -- 2 Position, 3 Gobo, 4 Color, 6 Focus, 21-25 All 1-5
 local POOL_MAX = 500
 -- drugi sposob: bezposrednio z DataPool (gdy ObjectList nic nie zwraca)
 local function viaDataPool(kind, t)
@@ -771,9 +771,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v28), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v29), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v28), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v29), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
