@@ -713,14 +713,15 @@ function fxIcon(name,size){
 }
 // Your gobo presets (pool 3) with picture + fixture type from the preset (plugin v22+: PINF3.n=type|fid|attr|img|channelset)
 let goboKind='all';
-function goboKindOf(n){const a=(PINF[n]||[])[2]||'';const m=/^Gobo(\d)$/i.exec(a);
-  if(m)return 'G'+m[1];if(/pos|rot|spin|index/i.test(a))return 'ROT';return 'OTHER';}
+function goboIsRot(n){return /pos|rot|spin|index/i.test((PINF[n]||[])[2]||'');}
+function goboKindOf(n){const a=(PINF[n]||[])[2]||'';const m=/^Gobo(\d)(?:Pos|Rot|Spin|Index)?/i.exec(a);   // GoboNPos -> same tab as GoboN
+  if(m)return 'G'+m[1];if(/^Anim/i.test(a))return 'OTHER';if(/pos|rot|spin|index/i.test(a))return 'ROT';return 'OTHER';}
 const GOBO_KINDS=[['G1','Gobo 1'],['G2','Gobo 2'],['G3','Gobo 3'],['ROT','Obrót'],['OTHER','Inne']];
 function shortType(t){return String(t).replace(/^(MAC|Mac|Robin|Robe|Martin|Clay Paky|GLP|Ayrton)\s+/,'');}
 // rotation presets without names: position relative to the "Stop" preset of the same fixture type + attribute
 // -> k<0: one direction (<, <<, <<<), k>0: the other (>, >>, >>>), 0 = stop
 function rotStep(n){
-  const inf=PINF[n];if(!inf||goboKindOf(n)!=='ROT')return null;
+  const inf=PINF[n];if(!inf||!goboIsRot(n))return null;
   const P=POOLS['PRE3.'];const nm=n=>((P.items[n]||{}).name||'')+' '+((PINF[n]||[])[4]||'');
   const grp=Object.keys(PINF).map(Number).filter(x=>PINF[x]&&PINF[x][0]===inf[0]&&PINF[x][2]===inf[2]&&P.items[x]).sort((a,b)=>a-b);
   const si=grp.findIndex(x=>/\bstop\b/i.test(nm(x)));if(si<0)return null;
@@ -758,17 +759,21 @@ function renderGobo(){
   if(goboKind!=='all'&&!kinds.some(k=>k[0]===goboKind))goboKind='all';
   const r2=el('div','display:flex;gap:3px;flex:none',goboArea);
   [['all','Wszystko']].concat(kinds).forEach(k=>key(r2,esc(k[1]),TAB+';height:30px;font-size:11px'+(goboKind===k[0]?';background:#5e5ce6;color:#fff':''),()=>{goboKind=k[0];goboPg=0;renderGobo();}));
-  const list=byType.filter(n=>goboKind==='all'||goboKindOf(n)===goboKind);
+  let list=byType.filter(n=>goboKind==='all'||goboKindOf(n)===goboKind);
+  if(goboKind!=='all'){   // gobos first, then their rotations from a new row
+    const a=list.filter(n=>!goboIsRot(n)),r=list.filter(n=>goboIsRot(n));
+    if(a.length&&r.length){list=a.slice();while(list.length%6)list.push(null);list=list.concat(r);}}
   const PER=24,pages=Math.max(1,Math.ceil(list.length/PER));if(goboPg>=pages)goboPg=pages-1;
   const nav=el('div','display:flex;gap:4px;align-items:center;flex:none',goboArea);
   const nInf=Object.keys(PINF).length;
-  el('div','flex:1;font-size:10px;color:#8e8e93',nav,list.length+' presetów'+(nInf?'':' · brak typów i obrazków – potrzebna wtyczka v23'));
+  el('div','flex:1;font-size:10px;color:#8e8e93',nav,list.filter(x=>x!==null).length+' presetów'+(nInf?'':' · brak typów i obrazków – potrzebna wtyczka v23'));
   key(nav,'◀','height:28px;width:40px;flex:none',()=>{if(goboPg>0){goboPg--;renderGobo();}});
   el('div','width:40px;text-align:center;color:#a1a1a6',nav,(goboPg+1)+'/'+pages).className='mono';
   key(nav,'▶','height:28px;width:40px;flex:none',()=>{if(goboPg<pages-1){goboPg++;renderGobo();}});
   const grid=el('div','flex:1;min-height:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:5px',goboArea);
   swipePager(grid,d=>{goboPg=Math.max(0,Math.min(pages-1,goboPg+d));renderGobo();});
   list.slice(goboPg*PER,(goboPg+1)*PER).forEach(n=>{
+    if(n===null){el('div','',grid);return;}
     const it=P.items[n]||{},inf=PINF[n]||[],img=inf[3]||'',setName=inf[4]||'';
     const generic=!it.name||/^Preset \d+$/i.test(it.name);
     const rk=rotStep(n);
