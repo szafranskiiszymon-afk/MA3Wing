@@ -84,22 +84,27 @@ local function channelInfoRaw(lc)
         -- tryb funkcji: kanal glowny (mode master) w zakresie modefrom..modeto -> nazwa jego channel setu (np. "6 facet prism<>")
         local modeLbl = ''
         pcall(function()
-            local mm = cf.modemaster
+            -- modemaster to nazwa kanalu DMX (np. "Main Module_EFFECTWHEEL"), szukamy go obok naszego kanalu
+            local mm = prop(cf, 'modemaster')
             local mf, mt = tonumber(prop(cf, 'modefrom')), tonumber(prop(cf, 'modeto'))
-            if mm ~= nil and type(mm) ~= 'string' and mf and mt then
-                local mid = (mf + mt) / 2
-                local function scan(h, depth)
-                    if modeLbl ~= '' or depth > 3 then return end
-                    for _, c in ipairs(children(h)) do
-                        local d1, d2 = tonumber(prop(c, 'dmxfrom')), tonumber(prop(c, 'dmxto'))
-                        local nm = tostring(prop(c, 'name') or '')
-                        if d1 and d2 and nm ~= '' and nm ~= 'No Feature' and mid >= math.min(d1, d2) and mid <= math.max(d1, d2) and #children(c) == 0 then
-                            modeLbl = clean(nm); return
+            if mm == nil or not mf or not mt then return end
+            mm = tostring(type(mm) == 'string' and mm or (prop(mm, 'name') or ''))
+            if mm == '' then return end
+            local mid = (mf + mt) / 2
+            local dch = lc:Parent()
+            local mode = dch and dch:Parent()
+            for _, ch in ipairs(children(mode)) do
+                if tostring(prop(ch, 'name') or '') == mm then
+                    for _, l in ipairs(children(ch)) do
+                        for _, f2 in ipairs(children(l)) do
+                            for _, c in ipairs(children(f2)) do
+                                local d1, d2 = tonumber(prop(c, 'dmxfrom')), tonumber(prop(c, 'dmxto'))
+                                local nm = clean(prop(c, 'name') or '')
+                                if d1 and d2 and nm ~= '' and nm ~= 'No Feature' and mid >= math.min(d1, d2) and mid <= math.max(d1, d2) then modeLbl = nm; return end
+                            end
                         end
-                        scan(c, depth + 1)
                     end
                 end
-                scan(mm, 0)
             end
         end)
         if fattr ~= 'NoFeature' then
