@@ -1329,7 +1329,7 @@ function renderCalc(){
   tabs.forEach(t=>{const on=t[0]===calcTab;key(cTabs,t[1],'height:34px;width:160px;flex:none'+(on?';background:#ffc71a;color:#1a1400':''),()=>{calcTab=t[0];calcPage=0;renderCalc();});});
   let items=[];
   if(calcTab==='sets')items=(a.sets||[]).map((s,si)=>{const q=s.split('~');
-    if(q.length>=3&&q[2]!=='')return {label:q[1],sub:q[0],fn:q[0],img:q[3]||'',rgb:q[4]||'',run:()=>cmdSend('Attribute "'+a.name+'" At '+'ChannelSet '+(si+1))};   // set number = position in MA's list of named sets (tested on Pointe: keeps prism mode)
+    if(q.length>=3&&q[2]!=='')return {label:q[1],sub:q[6]?'▸ '+q[6]:q[0],fn:q[0],img:q[3]||'',rgb:q[4]||'',run:()=>cmdSend('Attribute "'+a.name+'" At '+'ChannelSet '+(si+1))};   // set number = position in MA's list of named sets (tested on Pointe: keeps prism mode)
     return {label:s,sub:a.pretty||a.name,run:()=>cmdSend('Attribute "'+a.name+'" At ChannelSet "'+s.replace(/"/g,'')+'"')};});
   else{const P=POOLS['PRE'+pt+'.'];items=(P.list||[]).map(n=>({label:(P.items[n]||{}).name||('Preset '+pt+'.'+n),sub:pt+'.'+n,col:(P.items[n]||{}).col,run:()=>objTap('Preset '+pt+'.'+n,'At Preset '+pt+'.'+n)}));}
   const per=15,pages=Math.max(1,Math.ceil(items.length/per));if(calcPage>=pages)calcPage=pages-1;

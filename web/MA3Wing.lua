@@ -81,6 +81,27 @@ local function channelInfoRaw(lc)
     for _, cf in ipairs(children(lc)) do
         local fattr = tostring(prop(cf, 'attribute') or prop(cf, 'name') or '')
         if fattr == 'NoFeature' then idx = idx + #children(cf) end
+        -- tryb funkcji: kanal glowny (mode master) w zakresie modefrom..modeto -> nazwa jego channel setu (np. "6 facet prism<>")
+        local modeLbl = ''
+        pcall(function()
+            local mm = cf.modemaster
+            local mf, mt = tonumber(prop(cf, 'modefrom')), tonumber(prop(cf, 'modeto'))
+            if mm ~= nil and type(mm) ~= 'string' and mf and mt then
+                local mid = (mf + mt) / 2
+                local function scan(h, depth)
+                    if modeLbl ~= '' or depth > 3 then return end
+                    for _, c in ipairs(children(h)) do
+                        local d1, d2 = tonumber(prop(c, 'dmxfrom')), tonumber(prop(c, 'dmxto'))
+                        local nm = tostring(prop(c, 'name') or '')
+                        if d1 and d2 and nm ~= '' and nm ~= 'No Feature' and mid >= math.min(d1, d2) and mid <= math.max(d1, d2) and #children(c) == 0 then
+                            modeLbl = clean(nm); return
+                        end
+                        scan(c, depth + 1)
+                    end
+                end
+                scan(mm, 0)
+            end
+        end)
         if fattr ~= 'NoFeature' then
             if mn == nil then
                 mn = tonumber(prop(cf, 'physicalfrom')); mx = tonumber(prop(cf, 'physicalto'))
@@ -102,7 +123,7 @@ local function channelInfoRaw(lc)
                 if n ~= '' and n ~= 'No Feature' and d1 and d2 and #sets < 120 then
                     local d = math.floor((d1 + d2) / 2)
                     if d > 16777215 then d = 16777215 end
-                    sets[#sets + 1] = clean(fattr) .. '~' .. n .. '~' .. d .. '~' .. clean(img) .. '~' .. rgba .. '~' .. idx
+                    sets[#sets + 1] = clean(fattr) .. '~' .. n .. '~' .. d .. '~' .. clean(img) .. '~' .. rgba .. '~' .. idx .. '~' .. modeLbl:gsub('[~;|]', ' ')
                 end
             end
         end
@@ -774,9 +795,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v30), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v31), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v30), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v31), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
