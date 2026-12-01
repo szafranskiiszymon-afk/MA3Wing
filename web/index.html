@@ -117,6 +117,7 @@ function rememberShow(k,v){if(/^(\/Page|SEL$|ATTR|CMDLINE|KEYS|TYPE|TATTR)/.test
 function feedback(line){
   const p=line.split('\t');if(p[0]!=='fb')return;
   rememberShow(p[1]||'',p[2]||'');
+  if(/^PCOL4\.\d+$/.test(p[1]||'')){PCOL[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},120);return;}
   if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},120);return;}
   if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
@@ -593,7 +594,8 @@ xl.querySelectorAll('div').forEach(d=>{if(d.style.width===U+'px')d.style.width=X
 
 // ===== Groups / Presets pools (plugin v7: GRPn, GRPLIST, PREt.n, PREt.LIST) =====
 const POOLS={GRP:{items:{},list:null}};
-const PTYPES=[[2,'Position'],[3,'Gobo'],[6,'Focus']];
+const PTYPES=[[2,'Position'],[3,'Gobo'],[4,'Color'],[6,'Focus']];
+const PCOL={};   // color presets: n -> [rrggbb, slot name] (plugin v26)
 PTYPES.forEach(t=>{POOLS['PRE'+t[0]+'.']={items:{},list:null};});
 let curTab='Wing',presetType=2,poolPage=0,poolTimer=null;
 const PER_PAGE=48;   // 6 x 8
@@ -631,6 +633,8 @@ function poolTap(i){
     completeWith(obj);
   } else cmdSend(curTab==='Groups'?obj:'At '+obj);   // presets: apply to the current selection
 }
+function colSwatch(n,size){const c=PCOL[n];if(!c||!/^[0-9a-f]{6}$/i.test(c[0]||''))return '';
+  return '<span style="display:inline-block;width:'+size+'px;height:'+size+'px;border-radius:50%;background:#'+c[0]+';box-shadow:0 0 0 2px rgba(0,0,0,.5),0 0 10px #'+c[0]+'88;flex:none"></span>';}
 function renderPool(){
   if(curTab==='Wing')return;
   const P=POOLS[poolKey()];const PP=perPage(),gobo=PP!==PER_PAGE;
@@ -646,7 +650,8 @@ function renderPool(){
     const b=cells[i];b.style.display=i<PP?'':'none';if(i>=PP)continue;
     const num=poolPage*PP+i+1,it=P.items[num];
     if(it){
-      b.innerHTML='<span class="nm" style="white-space:normal;max-height:2.4em">'+esc(it.name||(curTab==='Groups'?'Group':'Preset'))+'</span><span class="sub">'+(curTab==='Groups'?num:presetType+'.'+num)+'</span>';
+      const sw=curTab==='Presets'&&presetType===4?colSwatch(num,26):'';
+      b.innerHTML=(sw?'<div style="display:flex;justify-content:center;margin-bottom:3px">'+sw+'</div>':'')+'<span class="nm" style="white-space:normal;max-height:2.4em">'+esc(it.name||(curTab==='Groups'?'Group':'Preset'))+'</span><span class="sub">'+(curTab==='Groups'?num:presetType+'.'+num)+'</span>';
       b.style.background=it.col?shade(it.col,0.42):'#3a3a3f';b.style.boxShadow=it.col?'inset 0 3px 0 '+it.col+', 0 2px 0 #000':'';b.style.color='#fff';b.style.opacity='1';
     } else {
       b.innerHTML='<span class="sub">'+(curTab==='Groups'?num:presetType+'.'+num)+'</span>';
@@ -852,7 +857,7 @@ const gGrid=el('div','display:grid;grid-template-columns:repeat(3,minmax(0,1fr))
 const pHead=el('div','display:flex;gap:4px;align-items:center;height:28px;margin-top:4px',vPanel);
 el('div',LBL,pHead,'Presety');
 const vTypeBtns={};
-PTYPES.forEach(t=>{vTypeBtns[t[0]]=key(pHead,t[1],'height:28px;width:66px;flex:none;font-size:11px',()=>{vPresetType=t[0];vPrePage=0;if(vEdit&&vEdit!=='g')vEdit='p'+t[0];renderViews();});});
+PTYPES.forEach(t=>{vTypeBtns[t[0]]=key(pHead,t[1],'height:28px;flex:1 1 0;min-width:0;padding:0 2px;font-size:11px',()=>{vPresetType=t[0];vPrePage=0;if(vEdit&&vEdit!=='g')vEdit='p'+t[0];renderViews();});});
 const pEdit=key(pHead,'Edytuj','height:28px;width:58px;flex:none;font-size:11px',()=>startEdit('p'+vPresetType));
 const pGrid=el('div','flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:50px;gap:5px;align-content:start',vPanel);
 swipePager(gGrid,d=>{vGrpPage=Math.max(0,vGrpPage+d);renderPanel();});
@@ -1006,7 +1011,8 @@ function renderPanel(){
   if(!pl.length)el('div','grid-column:span 3;color:#8e8e93;font-size:12px;padding:8px',pGrid,'Brak presetów – stuknij „Edytuj”.');
   pl.slice(vPrePage*P_PER,(vPrePage+1)*P_PER).forEach(n=>{const it=P.items[n],id=vPresetType+'.'+n;
     const b=tapKey(pGrid,'','height:auto;white-space:normal;line-height:1.2;font-size:12px',()=>{vLastP=id;renderPanel();objTap('Preset '+id,'At Preset '+id);});b.classList.add('pc');
-    styleObj(b,it&&it.col?it:null,it?it.name:'Preset '+id,id,vLastP===id);});
+    styleObj(b,it&&it.col?it:null,it?it.name:'Preset '+id,id,vLastP===id);
+    if(vPresetType===4){const sw=colSwatch(n,18);if(sw)b.insertAdjacentHTML('afterbegin','<div style="display:flex;justify-content:center;margin-bottom:2px">'+sw+'</div>');}});
   gEdit.style.background=vEdit==='g'?'#ffc71a':'';gEdit.style.color=vEdit==='g'?'#1a1400':'';
   pEdit.style.background=vEdit&&vEdit!=='g'?'#ffc71a':'';pEdit.style.color=vEdit&&vEdit!=='g'?'#1a1400':'';
 }

@@ -274,7 +274,7 @@ local function execInfo()
 end
 
 -- zawartosc pul: grupy i presety (numer -> nazwa|kolor) + lista istniejacych numerow
-local PRESET_POOLS = {2, 3, 6}       -- 2 = Position, 3 = Gobo, 6 = Focus
+local PRESET_POOLS = {2, 3, 4, 6}    -- 2 = Position, 3 = Gobo, 4 = Color, 6 = Focus
 local POOL_MAX = 500
 -- drugi sposob: bezposrednio z DataPool (gdy ObjectList nic nie zwraca)
 local function viaDataPool(kind, t)
@@ -312,8 +312,8 @@ end
 local slotCache = {}
 local function slotFor(sf, attr, v)
     local key = tostring(sf) .. '|' .. attr .. '|' .. tostring(v)
-    if slotCache[key] then return slotCache[key][1], slotCache[key][2] end
-    local img, setName = '', ''
+    if slotCache[key] then return slotCache[key][1], slotCache[key][2], slotCache[key][3] end
+    local img, setName, rgb = '', '', ''
     local okc, chans = pcall(GetUIChannels, sf)
     if okc and type(chans) == 'table' then
         for _, ui in ipairs(chans) do
@@ -332,6 +332,8 @@ local function slotFor(sf, attr, v)
                             local si = tonumber(prop(cs, 'wheelslotindex'))
                             if slots and si and slots[si] then
                                 img = tostring(prop(slots[si], 'mediafilename') or ''):gsub('\\', '/')
+                                local c = tostring(prop(slots[si], 'imagergba') or '')
+                                if c:match('^%x%x%x%x%x%x%x%x$') and c:upper() ~= 'FFFFFFFF' then rgb = c:sub(1, 6) end
                             end
                             break
                         end
@@ -343,8 +345,8 @@ local function slotFor(sf, attr, v)
             end
         end
     end
-    slotCache[key] = {img, setName}
-    return img, setName
+    slotCache[key] = {img, setName, rgb}
+    return img, setName, rgb
 end
 local presetInfoCache = {}      -- [no] = "typ|fid|atrybut|obrazek|channelset"
 local presetInfoQueue = 0
@@ -371,6 +373,45 @@ local function presetInfo(p)
     if sf and attr and v then img, setName = slotFor(sf, attr, v) end
     return clean(tname) .. '|' .. fid .. '|' .. clean(attr or '') .. '|' .. clean(img) .. '|' .. setName
 end
+-- presety koloru: kolor do kafelka na iPadzie (RGB / CMY / kolo kolorow)
+local presetColorCache = {}
+local function presetColor(p)
+    local ok, d = pcall(GetPresetData, p, false, true)
+    if not ok or type(d) ~= 'table' or type(d.by_fixtures) ~= 'table' then return '' end
+    local fid, attrs = nil, nil
+    for f, a in pairs(d.by_fixtures) do
+        local n = tonumber(f)
+        if n and (fid == nil or n < fid) then fid, attrs = n, a end
+    end
+    if type(attrs) ~= 'table' then return '' end
+    local v = {}
+    for name, val in pairs(attrs) do
+        if type(val) == 'table' and type(val[1]) == 'table' and val[1].absolute_value ~= nil then v[tostring(name)] = tonumber(val[1].absolute_value) end
+    end
+    local function n01(x) if x == nil then return nil end; if x > 1.5 then x = x / 100 end; return math.max(0, math.min(1, x)) end
+    local r, g, b = n01(v.ColorRGB_R), n01(v.ColorRGB_G), n01(v.ColorRGB_B)
+    if not (r or g or b) then
+        local c, m, y = n01(v.ColorRGB_C or v.ColorSub_C), n01(v.ColorRGB_M or v.ColorSub_M), n01(v.ColorRGB_Y or v.ColorSub_Y)
+        if c or m or y then r, g, b = 1 - (c or 0), 1 - (m or 0), 1 - (y or 0) end
+    end
+    local name = ''
+    if not (r or g or b) then
+        local sf = sfOfFid(fid)
+        for _, a in ipairs({'Color1', 'Color2', 'Color3'}) do
+            if sf and v[a] then
+                local _, sn, rgb = slotFor(sf, a, v[a])
+                if rgb ~= '' then return rgb .. '|' .. clean(sn) end
+                if name == '' then name = clean(sn) end
+            end
+        end
+        if v.CTO or v.CTC or v.CTB then return 'ffd9a8|' end
+        return '|' .. name
+    end
+    r, g, b = r or 0, g or 0, b or 0
+    local w = n01(v.ColorRGB_W) or 0          -- biel dodaje jasnosci
+    r, g, b = math.min(1, r + w * 0.6), math.min(1, g + w * 0.6), math.min(1, b + w * 0.6)
+    return string.format('%02x%02x%02x', math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. '|'
+end
 local function poolScan()
     local out, keys = {}, {}
     local function scan(prefix, query, kind, t)
@@ -384,6 +425,16 @@ local function poolScan()
                     nums[#nums + 1] = no
                     out[prefix .. no] = clean(prop(h, 'name')) .. '|' .. appearanceColor(h)
                     keys[#keys + 1] = prefix .. no
+                    if prefix == 'PRE4.' then
+                        if presetColorCache[no] == nil or (presetInfoQueue % 135) < 5 then
+                            local okc, col = pcall(presetColor, h)
+                            presetColorCache[no] = okc and col or ''
+                        end
+                        if presetColorCache[no] ~= '' then
+                            out['PCOL4.' .. no] = presetColorCache[no]
+                            keys[#keys + 1] = 'PCOL4.' .. no
+                        end
+                    end
                     if prefix == 'PRE3.' then
                         -- 20 presetow na skan: nowe od razu, znane odswiezane po kolei
                         presetInfoQueue = presetInfoQueue + 1
@@ -714,9 +765,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v25), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v26), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v25), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v26), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
