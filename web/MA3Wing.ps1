@@ -307,7 +307,9 @@ function Read-NetState([string]$payload) {
 }
 $StateFile = Join-Path $env:TEMP 'MA3Wing-faders.txt'
 $CmdLineFile = Join-Path $env:TEMP 'MA3Wing-cmdline.txt'
-$EscFile = Join-Path $env:TEMP 'MA3Wing-esc.txt'   # linia komend z iPada, czyta ja wtyczka
+$EscFile = Join-Path $env:TEMP 'MA3Wing-esc.txt'
+$EncFile = Join-Path $env:TEMP 'MA3Wing-enc.txt'
+try { [IO.File]::WriteAllText($EncFile, '', (New-Object Text.UTF8Encoding $false)) } catch {}   # linia komend z iPada, czyta ja wtyczka
 try { [IO.File]::WriteAllText($CmdLineFile, '', (New-Object Text.UTF8Encoding $false)) } catch {}   # zapisuje go wtyczka MA3Wing.lua w onPC
 $stateStamp = [DateTime]::MinValue
 $stateSeen = $false
@@ -419,10 +421,14 @@ function Invoke-Line([string]$line) {
     if ($parts.Count -lt 3) { return }
     if ($parts[0] -eq '!keys') { Send-MAKeys $parts[1] $parts[2]; return }
     if ($parts[0] -eq '!hold') { Send-MAHold $parts[1] $parts[2]; return }
-    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline')) {
+    if ($parts[0] -eq '!enc' -and -not $IsConsole) {   # enkodery (wtyczka v32): sumy na atrybut -> plik dla wtyczki
+        try { [IO.File]::WriteAllText($script:EncFile, $parts[2], (New-Object Text.UTF8Encoding $false)) } catch {}
+        return
+    }
+    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline' -or $parts[0] -eq '!enc')) {
         # konsola: wtyczka nie widzi plikow laptopa -> przekazujemy przez zmienna uzytkownika w MA
         $v = $parts[2] -replace '%', '%25' -replace '"', '%22' -replace ';', '%3B'
-        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } else { 'MA3W_CL' }
+        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } elseif ($parts[0] -eq '!enc') { 'MA3W_ENC' } else { 'MA3W_CL' }
         $parts = @('/cmd', 's', ('SetUserVariable "' + $var + '" "' + $v + '"'))
     }
     elseif ($parts[0] -eq '!esc') {          # klawisz Esc z iPada -> wtyczka naciska Esc w MA (zamyka okna)

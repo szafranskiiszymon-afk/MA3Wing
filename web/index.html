@@ -120,6 +120,7 @@ function feedback(line){
   if(/^PCOL4\.\d+$/.test(p[1]||'')){PCOL[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},120);return;}
   if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},120);return;}
   if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
+  if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
@@ -492,9 +493,14 @@ function encFlush(){
     if(encAcc[i]===0)continue;
     const steps=encAcc[i];encAcc[i]=0;const a=encSlot[i];if(!a)continue;
     const amt=encFine[i]?Math.round(Math.abs(steps))/10:Math.abs(steps);
+    if(CAP_ENC&&wsOk){encSum[a.name]=Math.round(((encSum[a.name]||0)+(steps>0?amt:-amt))*1000)/1000;encDirty=true;continue;}
     cmdSend('Attribute "'+a.name+'" At '+(steps>0?'+ ':'- ')+amt);
   }
+  // plugin v32: encoders change the value inside the ACTIVE channel function (like MA's encoders),
+  // so a rotation stays a rotation. Sent as running totals per attribute: "session|Attr=sum;Attr=sum"
+  if(encDirty&&wsOk){encDirty=false;try{ws.send('!enc\t-\t'+ENC_SID+'|'+Object.keys(encSum).map(k=>k+'='+encSum[k]).join(';'));}catch(e){}}
 }
+let CAP_ENC=false,encDirty=false;const encSum={},ENC_SID=String(Date.now()%100000000);
 setInterval(encFlush,80);
 // group bar + page arrows (above the encoders)
 const fgRow=el('div','display:flex;gap:4px;align-items:center;height:30px',cs);

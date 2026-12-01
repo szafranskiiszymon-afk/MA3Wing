@@ -675,6 +675,76 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
+-- ===== enkodery z iPada (v32): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
+local encLast, encSid = nil, nil
+local function encApply(attr, delta)
+    if delta == 0 then return end
+    local done, any = 0, false
+    local ok, idx = pcall(SelectionFirst)
+    local guard = 0
+    while ok and idx ~= nil and guard < 2000 do
+        guard = guard + 1
+        local okc, chans = pcall(GetUIChannels, idx)
+        if okc and type(chans) == 'table' then
+            for _, ui in ipairs(chans) do
+                local oka, a = pcall(GetAttributeByUIChannel, ui)
+                if oka and a and tostring(prop(a, 'name')) == attr then
+                    any = true
+                    local okp, p = pcall(GetProgPhaser, ui, false)
+                    local st = okp and type(p) == 'table' and p[1] or nil
+                    if type(st) == 'table' and st.absolute ~= nil and st.channel_function ~= nil then
+                        local cf = st.channel_function
+                        local v = st.absolute + delta
+                        -- granice fizyczne tej funkcji
+                        pcall(function()
+                            local lc = logicalChannel(ui)
+                            local f = lc and children(lc)[cf + 1]
+                            local a1, a2 = tonumber(prop(f, 'physicalfrom')), tonumber(prop(f, 'physicalto'))
+                            if a1 and a2 then v = math.max(math.min(a1, a2), math.min(math.max(a1, a2), v)) end
+                        end)
+                        if pcall(SetProgPhaserValue, ui, 0, { absolute = v, channel_function = cf }) then done = done + 1 end
+                    end
+                    break
+                end
+            end
+        end
+        ok, idx = pcall(SelectionNext, idx)
+    end
+    -- atrybut jeszcze nieaktywny w programatorze: zwykla komenda (pierwszy ruch), potem juz po funkcji
+    if done == 0 and any then
+        pcall(Cmd, string.format('Attribute "%s" At %s %s', attr, delta > 0 and '+' or '-', tostring(math.abs(delta))))
+    end
+end
+local function encParse(t)
+    local sid, rest = t:match('^([^|]*)|(.*)$')
+    if not sid then return nil, {} end
+    local m = {}
+    for k, v in rest:gmatch('([^=;]+)=([^;]+)') do m[k] = tonumber(v) end
+    return sid, m
+end
+local function encFeed(t)
+    if t == nil or t == '' then return end
+    local sid, m = encParse(t)
+    if not sid then return end
+    if encLast == nil then encLast, encSid = m, sid; return end     -- start wtyczki: stan bazowy
+    local base = (sid == encSid) and encLast or {}                   -- nowa sesja iPada: sumy od zera
+    for k, v in pairs(m) do
+        local d = v - (base[k] or 0)
+        if math.abs(d) > 1e-6 then pcall(encApply, k, d) end
+    end
+    encLast, encSid = m, sid
+end
+local lastEncFile = nil
+local function encTick()
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-enc.txt', 'r')
+    if f then
+        local t = f:read('*a') or ''
+        f:close()
+        if t ~= lastEncFile then lastEncFile = t; encFeed(t) end
+    end
+end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
 local function userVar(n)
@@ -683,13 +753,15 @@ local function userVar(n)
     return nil
 end
 local function pdec(t) return (t:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end
-local lastVarCl, lastVarEsc = nil, nil
+local lastVarCl, lastVarEsc, lastVarEnc = nil, nil, nil
 local function varTick()
     local e = userVar('MA3W_ESC')
     if e ~= nil and e ~= lastVarEsc then
         if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
         lastVarEsc = e
     end
+    local en = userVar('MA3W_ENC')
+    if en ~= nil and en ~= lastVarEnc then lastVarEnc = en; encFeed(pdec(en)) end
     local c = userVar('MA3W_CL')
     if c ~= nil and c ~= lastVarCl then
         local first = (lastVarCl == nil)
@@ -736,6 +808,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
         end
     end
     attrs = attrs or {}
+    put('CAP', 'enc')
     put('ATTRN', #attrs)
     for i, a in ipairs(attrs) do
         put('ATTR' .. i, a[1] .. '|' .. a[2] .. '|' .. a[3] .. '|' .. (a[4] or '') .. '|' .. (a[5] or '') .. '|' .. (a[6] or ''))
@@ -800,9 +873,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v31), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v32), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v31), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v32), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -822,7 +895,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick() end
+        if not net then mirrorTick(); escTick(); encTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
