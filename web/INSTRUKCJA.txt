@@ -67,3 +67,13 @@ Zakończenie: zamknij okienko.
 5. W oknie mostu powinno pojawic sie: "wtyczka MA3Wing przez siec (SendOSC) dziala".
    Jesli nie - fadery, klawisze i komendy i tak dzialaja, a layouty / pule / nazwy iPad bierze
    z ostatniej sesji z onPC (plik MA3Wing-show.txt). Zaznaczenie i channel sety beda wtedy niedostepne.
+
+6. Linia komend i Esc na konsoli: most (albo apka) wysyla je do konsoli komenda
+   SetUserVariable "MA3W_CL" / "MA3W_ESC", a wtyczka v25 wpisuje je w linie komend konsoli.
+   W historii komend konsoli beda widoczne te SetUserVariable - to normalne.
+
+=== PROBA GENERALNA NA onPC (zanim pojedziesz do konsoli) ===
+ - W MA3Wing-ustawienia.txt wpisz KONSOLA= adres laptopa w sieci (np. 192.168.1.20, NIE 127.0.0.1).
+ - W linii OSC onPC: Destination IP = ten sam adres, Port 9000, Send/Receive/Receive Command = Yes.
+ - We wtyczce ustaw FORCE_NET = true, wklej ja i uruchom.
+ - Jesli wszystko dziala tak jak zwykle - na konsoli tez zadziala. Potem wroc do FORCE_NET = false.

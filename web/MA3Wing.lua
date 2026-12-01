@@ -590,6 +590,30 @@ local function escTick()
     end
 end
 local lastMirror = nil
+-- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
+local function userVar(n)
+    local ok, v = pcall(function() return GetVar(UserVars(), n) end)
+    if ok and v ~= nil then return tostring(v) end
+    return nil
+end
+local function pdec(t) return (t:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end
+local lastVarCl, lastVarEsc = nil, nil
+local function varTick()
+    local e = userVar('MA3W_ESC')
+    if e ~= nil and e ~= lastVarEsc then
+        if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
+        lastVarEsc = e
+    end
+    local c = userVar('MA3W_CL')
+    if c ~= nil and c ~= lastVarCl then
+        local first = (lastVarCl == nil)
+        lastVarCl = c
+        if not first then
+            local ok, err = pcall(setCmdLine, pdec(c))
+            if not ok then say('linia komend: ' .. tostring(err)); mirrorFailed = true end
+        end
+    end
+end
 local function mirrorTick()
     local f = io.open(cmdlineFile(), 'r')
     if not f then return end
@@ -690,9 +714,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v24), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v25), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v24), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v25), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -713,6 +737,7 @@ local function run()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
         if not net then mirrorTick(); escTick() end
+        varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
         if tick % 50 == 3 then                      -- layouty co ~5 s
