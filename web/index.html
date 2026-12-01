@@ -1052,7 +1052,11 @@ function shaperAttrs(){
 }
 const SH={};let shSel=1,shQueue={},shWrap=null;
 function shRange(a,defMin,defMax){const mn=parseFloat(a&&a.min),mx=parseFloat(a&&a.max);return [isNaN(mn)?defMin:mn,isNaN(mx)?defMax:mx];}
-function shSet(a,frac,defMin,defMax){if(!a)return;const r=shRange(a,defMin,defMax);shQueue[a.name]=Math.round((r[0]+frac*(r[1]-r[0]))*10)/10;}
+function shSet(a,frac,defMin,defMax){if(!a)return;let r=shRange(a,defMin,defMax);
+  if(/^(?:Blade|Shaper)\d(A|B)$/i.test(a.name)){   // insertion: MA uses physical units (e.g. -0.1..1.1, 0 = open, 1 = centre)
+    if(r[1]-r[0]<=5)r=[Math.max(r[0],0),Math.min(r[1],1)];}
+  const span=Math.abs(r[1]-r[0]),dec=span<=5?1000:(span<=200?10:1);
+  shQueue[a.name]=Math.round((r[0]+frac*(r[1]-r[0]))*dec)/dec;}
 setInterval(()=>{const k=Object.keys(shQueue);if(!k.length)return;const q=shQueue;shQueue={};
   cmdSend(k.map(n=>'Attribute "'+n+'" At '+q[n]).join(' ; '));},90);
 function shState(n){return SH[n]||(SH[n]={a:0,b:0,rot:0.5});}
@@ -1093,7 +1097,7 @@ function openShapers(){
   const box=el('div','width:860px;height:560px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;box-shadow:0 10px 40px #000;display:flex;flex-direction:column;overflow:hidden',shWrap);box.classList.add('mabody');
   const tt=el('div','height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:#24242a',box);tt.classList.add('matitle');
   el('div','flex:1;font:600 15px -apple-system,sans-serif',tt,'Shapers – Special Dialog <span style="color:#8e8e93;font-weight:400;font-size:12px">przeciągnij końce A / B albo środek skalpela</span>');
-  key(tt,'Otwórz wszystkie','height:34px;width:130px;flex:none;font-size:12px',()=>{S0.blades.forEach(b=>{const s=shState(b.n);s.a=0;s.b=0;s.rot=0.5;shSet(b.a,0,0,100);shSet(b.b,0,0,100);shSet(b.rot,0.5,-45,45);});if(S0.rot)shSet(S0.rot,0.5,-45,45);draw();paints.forEach(p=>p());});
+  key(tt,'Otwórz wszystkie','height:34px;width:130px;flex:none;font-size:12px',()=>{S0.blades.forEach(b=>{const s=shState(b.n);s.a=0;s.b=0;s.rot=0.5;shSet(b.a,0,0,1);shSet(b.b,0,0,1);shSet(b.rot,0.5,-45,45);});if(S0.rot)shSet(S0.rot,0.5,-45,45);draw();paints.forEach(p=>p());});
   key(tt,'✕','height:34px;width:44px;flex:none;background:#a32a26;color:#fff',()=>{shWrap.remove();shWrap=null;});
   const main=el('div','flex:1;min-height:0;display:flex;gap:16px;padding:14px',box);
   const NS='http://www.w3.org/2000/svg',SZ=440,C=SZ/2,R=190;
@@ -1106,7 +1110,7 @@ function openShapers(){
     S0.blades.forEach(b=>key(selRow,'Skalpel '+b.n,'height:36px;flex:1;font-size:12px'+(shSel===b.n?';background:#ffc71a;color:#1a1400':''),()=>{shSel=b.n;sideUI();draw();}));
     const b=S0.blades.find(x=>x.n===shSel)||S0.blades[0];const s=shState(b.n);
     el('div','font-size:12px;color:#8e8e93;margin-top:6px',rotHolder,'Skalpel '+b.n+(b.a&&b.b?': A '+Math.round(s.a*100)+'%  ·  B '+Math.round(s.b*100)+'%':': '+Math.round(s.a*100)+'% (jeden parametr – przesuwa cały skalpel)'));
-    paints.push(shSlider(rotHolder,'Wsunięcie',()=>(s.a+s.b)/2,v=>{const d=v-(s.a+s.b)/2;s.a=Math.max(0,Math.min(1,s.a+d));s.b=Math.max(0,Math.min(1,s.b+d));shSet(b.a,s.a,0,100);shSet(b.b,s.b,0,100);draw();}));
+    paints.push(shSlider(rotHolder,'Wsunięcie',()=>(s.a+s.b)/2,v=>{const d=v-(s.a+s.b)/2;s.a=Math.max(0,Math.min(1,s.a+d));s.b=Math.max(0,Math.min(1,s.b+d));shSet(b.a,s.a,0,1);shSet(b.b,s.b,0,1);draw();}));
     if(b.rot)paints.push(shSlider(rotHolder,'Obrót '+b.n,()=>s.rot,v=>{s.rot=v;shSet(b.rot,v,-45,45);draw();}));
     if(S0.rot){const g=shState('all');paints.push(shSlider(rotHolder,'Obrót całości',()=>g.rot,v=>{g.rot=v;shSet(S0.rot,v,-45,45);draw();}));}
     el('div','font-size:11px;color:#8e8e93;line-height:1.5;margin-top:8px',rotHolder,'Podwójne stuknięcie suwaka = środek.<br>Wartości startują od pozycji otwartej – iPad nie odczytuje aktualnego kadru z MA.');
@@ -1144,7 +1148,7 @@ function openShapers(){
     const q=rotP(p[0],p[1],-((drag.b.n-1)*90+(g.rot-0.5)*90));const d=(q[1]-drag.y0)/R,s=shState(drag.b.n);
     if(drag.which!=='b')s.a=Math.max(0,Math.min(1,drag.s0.a+d));
     if(drag.which!=='a')s.b=Math.max(0,Math.min(1,drag.s0.b+d));
-    shSet(drag.b.a,s.a,0,100);shSet(drag.b.b,s.b,0,100);draw();});
+    shSet(drag.b.a,s.a,0,1);shSet(drag.b.b,s.b,0,1);draw();});
   const up=()=>{if(drag){drag=null;sideUI();}};svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
   sideUI();draw();
 }
