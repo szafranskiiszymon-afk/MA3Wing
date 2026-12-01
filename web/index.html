@@ -1071,9 +1071,15 @@ function shSlider(parent,label,get,set){
   tr.addEventListener('dblclick',()=>{set(0.5);paint();});
   paint();return paint;
 }
+const SH_FALLBACK=['Blade1A','Blade1Rot','Blade2A','Blade2Rot','Blade3A','Blade3Rot','Blade4A','Blade4Rot','ShaperRot'];
+let shRetry=false;
 function openShapers(){
   if(shWrap)shWrap.remove();
-  const S0=shaperAttrs();
+  if(!maAttrs.length&&!shRetry&&laySel.length){   // MA lost the selection (e.g. after Clear): re-select what is outlined, then retry
+    shRetry=true;sendLaySel();setTimeout(()=>{openShapers();shRetry=false;},900);return;}
+  let S0=shaperAttrs();
+  if(!S0.blades.length&&!maAttrs.length){   // still nothing from the plugin: use the standard MA naming
+    const saved=maAttrs;maAttrs=SH_FALLBACK.map(n=>({g:'Shapers',name:n,pretty:n,min:'',max:'',sets:[]}));S0=shaperAttrs();maAttrs=saved;}
   if(!S0.blades.length){   // unknown naming: show what MA sent so it can be mapped
     const names=maAttrs.filter(a=>a&&(/shaper|frame/i.test(a.g)||/blade|shaper|frame/i.test(a.name))).map(a=>a.name+' ('+a.g+')');
     const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9',stage);
