@@ -696,12 +696,12 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v33): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v34): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
     if delta == 0 then return end
-    local done, any = 0, false
+    local done, any, plain = 0, false, false
     local ok, idx = pcall(SelectionFirst)
     local guard = 0
     while ok and idx ~= nil and guard < 2000 do
@@ -714,17 +714,14 @@ local function encApply(attr, delta)
                     any = true
                     local okp, p = pcall(GetProgPhaser, ui, false)
                     local st = okp and type(p) == 'table' and p[1] or nil
-                    if type(st) == 'table' and st.absolute ~= nil and st.channel_function ~= nil then
+                    -- tylko gdy aktywna jest dalsza funkcja (obrot, strobe...): wartosc w procentach tej funkcji (0..100).
+                    -- Pierwsza funkcja kanalu: zwykla komenda jak dotad (te same jednostki co w MA).
+                    if type(st) == 'table' and st.absolute ~= nil and (st.channel_function or 0) > 0 then
                         local cf = st.channel_function
-                        local v = st.absolute + delta
-                        -- granice fizyczne tej funkcji
-                        pcall(function()
-                            local lc = logicalChannel(ui)
-                            local f = lc and children(lc)[cf + 1]
-                            local a1, a2 = tonumber(prop(f, 'physicalfrom')), tonumber(prop(f, 'physicalto'))
-                            if a1 and a2 then v = math.max(math.min(a1, a2), math.min(math.max(a1, a2), v)) end
-                        end)
+                        local v = math.max(0, math.min(100, st.absolute + delta))
                         if pcall(SetProgPhaserValue, ui, 0, { absolute = v, channel_function = cf }) then done = done + 1 end
+                    else
+                        plain = true
                     end
                     break
                 end
@@ -733,7 +730,7 @@ local function encApply(attr, delta)
         ok, idx = pcall(SelectionNext, idx)
     end
     -- atrybut jeszcze nieaktywny w programatorze: zwykla komenda (pierwszy ruch), potem juz po funkcji
-    if done == 0 and any then
+    if (done == 0 and any) or plain then
         pcall(Cmd, string.format('Attribute "%s" At %s %s', attr, delta > 0 and '+' or '-', tostring(math.abs(delta))))
     end
 end
@@ -783,10 +780,8 @@ local function fnApply(attr, cf, val)
                         local okp, p = pcall(GetProgPhaser, ui, false)
                         local st = okp and type(p) == 'table' and p[1] or nil
                         if val ~= nil or not (type(st) == 'table' and st.channel_function == cf) then
-                            local v = val or tonumber(prop(f, 'default'))
-                            local a1, a2 = tonumber(prop(f, 'physicalfrom')), tonumber(prop(f, 'physicalto'))
-                            if v == nil then v = a1 or 0 end
-                            if a1 and a2 then v = math.max(math.min(a1, a2), math.min(math.max(a1, a2), v)) end
+                            -- wartosci w procentach funkcji (0..100); bez wartosci: srodek (dla obrotu zwykle okolice stop)
+                            local v = math.max(0, math.min(100, val or 50))
                             if pcall(SetProgPhaserValue, ui, 0, { absolute = v, channel_function = cf }) then done = done + 1 end
                         end
                     end
@@ -942,9 +937,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v33), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v34), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v33), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v34), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
