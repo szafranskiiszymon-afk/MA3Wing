@@ -378,17 +378,23 @@ local presetColorCache = {}
 local function presetColor(p)
     local ok, d = pcall(GetPresetData, p, false, true)
     if not ok or type(d) ~= 'table' or type(d.by_fixtures) ~= 'table' then return '' end
-    local fid, attrs = nil, nil
+    local fid, attrs, best = nil, nil, -1
     for f, a in pairs(d.by_fixtures) do
         local n = tonumber(f)
-        if n and (fid == nil or n < fid) then fid, attrs = n, a end
+        if n and type(a) == 'table' then
+            local sc = (a.ColorRGB_R and a.ColorRGB_G and a.ColorRGB_B) and 3 or ((a.ColorRGB_C or a.ColorSub_C) and 2) or (a.Color1 and 1) or 0
+            if sc > best or (sc == best and n < fid) then fid, attrs, best = n, a, sc end
+        end
     end
     if type(attrs) ~= 'table' then return '' end
     local v = {}
     for name, val in pairs(attrs) do
         if type(val) == 'table' and type(val[1]) == 'table' and val[1].absolute_value ~= nil then v[tostring(name)] = tonumber(val[1].absolute_value) end
     end
-    local function n01(x) if x == nil then return nil end; if x > 256 then x = x / 16777215 elseif x > 1.5 then x = x / 100 end; return math.max(0, math.min(1, x)) end   -- 24-bit DMX / procent / 0..1
+    local mx = 0
+    for _, x in pairs(v) do if x and x > mx then mx = x end end
+    local scale = (mx > 256 and 16777216) or (mx > 1.5 and 100) or 1      -- jedna skala dla calego presetu: 24-bit DMX / procent / 0..1
+    local function n01(x) if x == nil then return nil end; return math.max(0, math.min(1, x / scale)) end
     local r, g, b = n01(v.ColorRGB_R), n01(v.ColorRGB_G), n01(v.ColorRGB_B)
     if not (r or g or b) then
         local c, m, y = n01(v.ColorRGB_C or v.ColorSub_C), n01(v.ColorRGB_M or v.ColorSub_M), n01(v.ColorRGB_Y or v.ColorSub_Y)
@@ -765,9 +771,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v27), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v28), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v27), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v28), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
