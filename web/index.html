@@ -478,11 +478,14 @@ function renderGroupBar(){
   renderEncoders();
 }
 let attrTimer=null;
+// entries are kept even when the count drops to 0: the bridge only sends changed lines, so when the same
+// fixture is selected again only ATTRN comes back and the stored lines must be reused
+const attrStore=[];
 function attrFeedback(k,v){
-  if(k==='ATTRN'){maAttrN=parseInt(v,10)||0;maAttrs.length=Math.min(maAttrs.length,maAttrN);}
+  if(k==='ATTRN'){maAttrN=parseInt(v,10)||0;}
   else{const i=parseInt(k.slice(4),10)-1;if(i>=0){const q=v.split('|');const name=q[1]||'';
-    maAttrs[i]={g:q[0]||guessGroup(name),name:name,pretty:q[2]||name,min:q[3]||'',max:q[4]||'',sets:q[5]?q[5].split(';').filter(Boolean):[]};}}
-  clearTimeout(attrTimer);attrTimer=setTimeout(()=>{maAttrs=maAttrs.filter(Boolean).slice(0,Math.max(0,maAttrN));renderGroupBar();},60);
+    attrStore[i]={g:q[0]||guessGroup(name),name:name,pretty:q[2]||name,min:q[3]||'',max:q[4]||'',sets:q[5]?q[5].split(';').filter(Boolean):[]};}}
+  clearTimeout(attrTimer);attrTimer=setTimeout(()=>{maAttrs=attrStore.slice(0,Math.max(0,maAttrN)).filter(Boolean);renderGroupBar();},60);
 }
 function encFlush(){
   for(let i=0;i<5;i++){
@@ -695,14 +698,17 @@ function renderPool(){
   }
 }
 // ===== Gobo tab: wheels of the selected fixture types (plugin v20: TYPEN, TYPEi=name|fids, TATTRi.j=attr line) =====
-const GT={n:0,types:[]};const PINF={};let goboFilter='sel',goboPg=0;let goboType=0,goboTimer=null;const goboPage={},goboRot={},goboLast={};
+const GT={n:0,types:[],store:[]};const PINF={};let goboFilter='sel',goboPg=0;let goboType=0,goboTimer=null;const goboPage={},goboRot={},goboLast={};
 function typeFeedback(k,v){
   let m;
-  if(k==='TYPEN'){GT.n=+v||0;GT.types.length=GT.n;}
-  else if((m=/^TYPE(\d+)$/.exec(k))){const t=GT.types[+m[1]-1]||(GT.types[+m[1]-1]={attrs:[]});const q=v.split('|');t.name=q[0]||'';t.fids=(q[1]||'').split(',').filter(Boolean).map(Number);}
-  else if((m=/^TATTRN(\d+)$/.exec(k))){const t=GT.types[+m[1]-1]||(GT.types[+m[1]-1]={attrs:[]});t.attrs.length=+v||0;}
-  else if((m=/^TATTR(\d+)\.(\d+)$/.exec(k))){const t=GT.types[+m[1]-1]||(GT.types[+m[1]-1]={attrs:[]});const q=v.split('|');
-    t.attrs[+m[2]-1]={g:q[0],name:q[1],pretty:q[2]||q[1],sets:(q[5]||'').split(';').filter(Boolean).map(s=>{const x=s.split('~');return {fn:x[0],name:x[1],dmx:x[2],img:x[3]||'',rgb:x[4]||''};})};}
+  // same as attrStore: keep entries, only the counts decide what is visible
+  const T=i=>GT.store[i]||(GT.store[i]={attrStore:[],an:0,attrs:[]});
+  if(k==='TYPEN'){GT.n=+v||0;}
+  else if((m=/^TYPE(\d+)$/.exec(k))){const t=T(+m[1]-1);const q=v.split('|');t.name=q[0]||'';t.fids=(q[1]||'').split(',').filter(Boolean).map(Number);}
+  else if((m=/^TATTRN(\d+)$/.exec(k))){T(+m[1]-1).an=+v||0;}
+  else if((m=/^TATTR(\d+)\.(\d+)$/.exec(k))){const t=T(+m[1]-1);const q=v.split('|');
+    t.attrStore[+m[2]-1]={g:q[0],name:q[1],pretty:q[2]||q[1],sets:(q[5]||'').split(';').filter(Boolean).map(s=>{const x=s.split('~');return {fn:x[0],name:x[1],dmx:x[2],img:x[3]||'',rgb:x[4]||''};})};}
+  GT.types=GT.store.slice(0,GT.n);GT.types.forEach(t=>{if(t)t.attrs=t.attrStore.slice(0,t.an);});
   clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},80);
 }
 // Sunblast pixel effects: pictures exported from the show's Images pool (MA3\gobo\sunblast)
@@ -856,7 +862,7 @@ let layFlipY=true;try{layFlipY=localStorage.getItem('ma3wing.layflip')!=='0';}ca
 function layoutFeedback(k,v){
   let m;
   if(k==='LAYLIST'){layList=v?v.split(',').map(Number):[];Object.keys(LAYS).forEach(n=>{if(layList.indexOf(+n)<0)delete LAYS[n];});}
-  else if((m=/^LAYN(\d+)$/.exec(k))){const L=LAYS[m[1]]||(LAYS[m[1]]={name:'',col:'',els:[]});L.els.length=Math.min(L.els.length,+v||0);L.n=+v||0;}
+  else if((m=/^LAYN(\d+)$/.exec(k))){const L=LAYS[m[1]]||(LAYS[m[1]]={name:'',col:'',els:[]});L.n=+v||0;}   // keep stored elements (bridge sends only changes); L.n decides what is shown
   else if((m=/^LAYEL(\d+)\.(\d+)$/.exec(k))){const L=LAYS[m[1]]||(LAYS[m[1]]={name:'',col:'',els:[]});const q=v.split('|');
     // MA sends negative positions as unsigned 16-bit (e.g. -430 -> 65106)
     const s16=v=>{v=+v||0;return v>32767?v-65536:v;};
@@ -871,7 +877,7 @@ const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function viewName(){const L=curLay!==null?LAYS[curLay]:null;return L&&L.name?L.name:('Layout '+curLay);}
 function autoGroups(){
   const L=curLay!==null?LAYS[curLay]:null,out=[];if(!L)return out;
-  L.els.forEach(e=>{const m=e&&/^Group\s+(\d+)/i.exec(e.addr);if(m&&out.indexOf(+m[1])<0)out.push(+m[1]);});
+  L.els.slice(0,L.n==null?L.els.length:L.n).forEach(e=>{const m=e&&/^Group\s+(\d+)/i.exec(e.addr);if(m&&out.indexOf(+m[1])<0)out.push(+m[1]);});
   const key=norm(L.name);
   if(key.length>=3){const P=POOLS.GRP;(P.list||Object.keys(P.items).map(Number)).forEach(n=>{const it=P.items[n];if(it&&norm(it.name).indexOf(key)===0&&out.indexOf(n)<0)out.push(n);});}
   return out;
@@ -1108,9 +1114,9 @@ function renderViews(){
   renderPanel();
   if(vEdit){renderEditor();return;}
   const L=curLay!==null?LAYS[curLay]:null;
-  if(!L||!L.els.filter(Boolean).length){el('div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8e8e93;font-size:13px;text-align:center;padding:20px',layCanvas,
+  if(!L||!L.els.slice(0,L.n==null?L.els.length:L.n).filter(Boolean).length){el('div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8e8e93;font-size:13px;text-align:center;padding:20px',layCanvas,
     layList.length?'Ten widok nie ma elementów albo jeszcze się wczytuje.':'Brak widoków z MA. Uruchom wtyczkę MA3Wing w onPC.');return;}
-  const els=L.els.filter(Boolean);
+  const els=L.els.slice(0,L.n==null?L.els.length:L.n).filter(Boolean);
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   els.forEach(e=>{x0=Math.min(x0,e.x-e.w/2);x1=Math.max(x1,e.x+e.w/2);y0=Math.min(y0,e.y-e.h/2);y1=Math.max(y1,e.y+e.h/2);});
   const CW=layCanvas.clientWidth||790,CH=layCanvas.clientHeight||530,padd=12;
