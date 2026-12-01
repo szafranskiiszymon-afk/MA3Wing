@@ -199,6 +199,36 @@ if (Test-Path $CacheFile) {
 $goboIndex = $null
 $goboLoose = $null
 $goboMiss = 0
+# obrazek z pliku .gdtf (zip): "mac viper xip_gobo_1_1.png" -> plik GDTF z "macviperxip" w nazwie, w srodku wheels/gobo_1_1.*
+$gdtfFiles = $null
+$gdtfOut = Join-Path $env:TEMP 'MA3Wing-gdtf'
+function Get-GdtfImage([string]$leaf) {
+    if (-not $script:gdtfFiles -or $script:gdtfFiles.Count -eq 0) { return $null }
+    $stem = [IO.Path]::GetFileNameWithoutExtension($leaf)
+    $i = $stem.IndexOf('_')
+    if ($i -lt 1) { return $null }
+    $fix = ($stem.Substring(0, $i)) -replace '[^a-z0-9]', ''
+    $inner = $stem.Substring($i + 1).ToLowerInvariant()
+    $cached = Join-Path $script:gdtfOut ($stem -replace '[^a-zA-Z0-9_]', '_')
+    foreach ($ext in '.png', '.jpg', '.svg') { if (Test-Path ($cached + $ext)) { return ($cached + $ext) } }
+    try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue } catch {}
+    foreach ($g in ($script:gdtfFiles | Where-Object { ([IO.Path]::GetFileNameWithoutExtension($_).ToLowerInvariant() -replace '[^a-z0-9]', '') -like "*$fix*" })) {
+        try {
+            $zip = [IO.Compression.ZipFile]::OpenRead($g)
+            try {
+                foreach ($e in $zip.Entries) {
+                    if ([IO.Path]::GetFileNameWithoutExtension($e.Name).ToLowerInvariant() -eq $inner) {
+                        if (-not (Test-Path $script:gdtfOut)) { [void](New-Item -ItemType Directory -Path $script:gdtfOut) }
+                        $dest = $cached + [IO.Path]::GetExtension($e.Name).ToLowerInvariant()
+                        [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
+                        return $dest
+                    }
+                }
+            } finally { $zip.Dispose() }
+        } catch {}
+    }
+    return $null
+}
 function Find-GoboImage([string]$name) {
     if ($null -eq $script:goboIndex) {
         $script:goboIndex = @{}
@@ -211,6 +241,12 @@ function Find-GoboImage([string]$name) {
                          "$env:USERPROFILE\MALightingTechnology", "${env:ProgramFiles}\MALightingTechnology", "${env:ProgramFiles}\MA Lighting Technologies")) {
             if ($r -and (Test-Path $r) -and -not $roots.Contains($r)) { [void]$roots.Add($r) }
         }
+        if ($PSScriptRoot -and -not $roots.Contains($PSScriptRoot)) { [void]$roots.Add($PSScriptRoot) }
+        $script:gdtfFiles = New-Object System.Collections.ArrayList
+        foreach ($r in $roots) {
+            Get-ChildItem -LiteralPath $r -Recurse -File -Filter *.gdtf -ErrorAction SilentlyContinue | ForEach-Object { [void]$script:gdtfFiles.Add($_.FullName) }
+        }
+        Write-Host "  obrazki gobo: plikow .gdtf: $($script:gdtfFiles.Count), w tym z 'viper': $(@($script:gdtfFiles | Where-Object { $_ -match 'viper' }).Count)" -ForegroundColor DarkGray
         foreach ($r in $roots) {
             Get-ChildItem -LiteralPath $r -Recurse -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Extension -match '^\.(png|jpe?g|svg|bmp)$' } |
@@ -239,6 +275,7 @@ function Find-GoboImage([string]$name) {
         $l = ([IO.Path]::GetFileNameWithoutExtension($base)) -replace '[^a-z0-9]', ''
         if ($script:goboLoose.ContainsKey($l)) { $f = $script:goboLoose[$l] }
     }
+    if (-not $f) { $f = Get-GdtfImage $base }
     if (-not $f -and $script:goboMiss -lt 5) { $script:goboMiss++; Write-Host "  obrazek gobo nie znaleziony: $name" -ForegroundColor Yellow }
     return $f
 }
