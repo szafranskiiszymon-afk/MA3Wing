@@ -244,7 +244,7 @@ function completeWith(obj){
     if(ex){openStoreOpts({cmd:c,obj:obj,label:ex.label});return;}}
   if(/^Assign\b.*\d/i.test(c)&&/^Exec \d+$/.test(obj)){const ex=storeTargetExists(obj);   // Assign ... onto an occupied executor
     if(ex){openStoreOpts({cmd:c+(/\bAt$/i.test(c)?'':' At'),obj:obj,label:ex.label,assign:true});return;}}
-  typeKey('{ESC}');cmdSend(c+' '+obj+storeSfx(c));S.cmd='';S.storeOpt='';showCmd();
+  typeKey('{ESC}');const full=c+' '+obj+storeSfx(c);cmdSend(full);S.cmd='';S.storeOpt='';afterStore(full);showCmd();
 }
 // Wing mode: nothing is typed into onPC (keyboard shortcuts may stay OFF). The command line is built
 // on the iPad and only the complete command is sent over OSC (/cmd), like a hardware wing.
@@ -271,7 +271,9 @@ const SOPTS=[['/Merge','Merge','Dodaje nowe wartości do istniejących'],['/Over
 const STS_DEF={sel:'',ifne:'',mode:'',embed:false,input:false,look:false,cueonly:false};
 let STS=Object.assign({},STS_DEF);try{Object.assign(STS,JSON.parse(localStorage.getItem('ma3wing.storeset')||'{}'));}catch(e){}
 function stsSave(){try{localStorage.setItem('ma3wing.storeset',JSON.stringify(STS));}catch(e){}}
-function stsStr(){return [STS.sel,STS.ifne,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');}
+function stsStr(){return [STS.sel,STS.ifne,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter "No"':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');}
+// after storing a preset the Store Settings go back to default (one-shot)
+function afterStore(cmd){if(/^Store\b/i.test(cmd)&&/\bPreset\b/i.test(cmd)&&stsStr()){STS=Object.assign({},STS_DEF);stsSave();osc('Preset zapisany – Store Settings wróciły do domyślnych');}}
 function storeSfx(c){if(!/^Store\b/i.test(c||''))return '';const x=[S.storeOpt,stsStr()].filter(Boolean).join(' ');return x?' '+x:'';}
 let soPending=null;
 const soWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9',stage);
@@ -288,7 +290,7 @@ function renderStoreOpts(){
       key(g,o[1]+'<br><span class="sub" style="white-space:normal">'+o[2]+'</span>','height:64px;white-space:normal;font-size:15px;background:#a32a26;color:#fff',()=>chooseStoreOpt(o[0]));});
     const f=el('div','display:flex;gap:8px;margin-top:4px',soBox);
     key(f,'Anuluj','height:44px;flex:1;background:'+A+';color:'+AT,()=>closeStoreOpts(false));return;}
-  title.innerHTML='<span style="flex:1">Store Settings <span style="color:#8e8e93;font-weight:400;font-size:12px">zostają włączone dla każdego Store, aż je zmienisz</span></span>';
+  title.innerHTML='<span style="flex:1">Store Settings <span style="color:#8e8e93;font-weight:400;font-size:12px">wracają do domyślnych po zapisaniu presetu</span></span>';
   key(title,'Domyślne','height:32px;width:96px;flex:none;font-size:12px',()=>{STS=Object.assign({},STS_DEF);stsSave();renderStoreOpts();showCmd();});
   const sec=(name,hint)=>{const w=el('div','display:flex;flex-direction:column;gap:4px',soBox);
     el('div','font:600 11px -apple-system,sans-serif;color:#8e8e93;text-transform:uppercase;letter-spacing:.5px',w,name+(hint?' <span style="text-transform:none;font-weight:400">– '+hint+'</span>':''));
@@ -303,10 +305,10 @@ function renderStoreOpts(){
   radio(pr,'mode',[['','Domyślnie'],['/Selective','Selective'],['/Global','Global'],['/Universal','Universal']]);
   tog(pr,'embed','Embedded');
   const ot=sec('Inne');
-  tog(ot,'input','Input Filter');tog(ot,'look','Look');tog(ot,'cueonly','Cue Only');
+  tog(ot,'input','Input Filter: wył.<br><span class="sub">wszystkie funkcje w każdej puli</span>');tog(ot,'look','Look');tog(ot,'cueonly','Cue Only');
   el('div','font:12px -apple-system,sans-serif;color:#a1a1a6;line-height:1.4',soBox,
-    'Preset z wieloma funkcjami (np. pozycja + kolor + gobo) zapisuj w pulach <b style="color:#fff">All</b> (Presets → All). Zwykłe pule (Color, Gobo…) przyjmują tylko swoją grupę atrybutów. '+
-    '<b style="color:#fff">Embedded</b> zachowuje odwołania do użytych presetów.');
+    '<b style="color:#fff">Input Filter: wył.</b> – preset zapisze wszystkie aktywne funkcje (np. pozycja + kolor + gobo) w dowolnej puli, także w Color czy Gobo. '+
+    'Bez tego zwykła pula przyjmuje tylko swoją grupę atrybutów. <b style="color:#fff">Embedded</b> zachowuje odwołania do użytych presetów.');
   const f=el('div','display:flex;gap:8px;margin-top:4px;align-items:center',soBox);
   el('div','flex:1;font:12px ui-monospace,Menlo,monospace;color:#b4b3ff',f,stsStr()?'Store … '+esc(stsStr()):'Store bez dodatkowych opcji');
   key(f,'Gotowe','height:44px;width:140px;flex:none;background:#2f7d32;color:#fff',()=>closeStoreOpts(true));
@@ -317,8 +319,8 @@ function closeStoreOpts(keep){soWrap.style.display='none';
   soPending=null;}
 function chooseStoreOpt(o){
   if(soPending){const p=soPending;soPending=null;soWrap.style.display='none';
-    const rest=p.assign?'':[o,STS.ifne&&o?'':STS.ifne,STS.sel,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');
-    cmdSend([p.cmd,p.obj,rest].filter(Boolean).join(' '));S.cmd='';S.storeOpt='';showCmd();return;}
+    const rest=p.assign?'':[o,STS.ifne&&o?'':STS.ifne,STS.sel,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter "No"':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');
+    const full=[p.cmd,p.obj,rest].filter(Boolean).join(' ');cmdSend(full);S.cmd='';S.storeOpt='';if(!p.assign)afterStore(full);showCmd();return;}
 }
 function storeTargetExists(obj){
   let m=/^Preset (\d+)\.(\d+)$/.exec(obj);if(m){const P=POOLS['PRE'+m[1]+'.'];return P&&P.items[+m[2]]?{label:'Preset '+m[1]+'.'+m[2]+' "'+P.items[+m[2]].name+'"'}:null;}
@@ -343,7 +345,7 @@ function pad(kind,v){
     if(idx>=0){words[words.length-1]=chain[(idx+1)%chain.length];S.cmd=words.join(' ')+' ';osc(v+' ×'+(idx+2)+' = '+words[words.length-1]);showCmd();return;}
     const t=(c&&!/ $/.test(c)?' ':'')+v+' ';typeText(t);S.cmd=c+t;}
   else if(kind==='dir')cmdSend(v);
-  else if(kind==='please'){if(c.trim()){typeKey('{ESC}');cmdSend(c.trim()+storeSfx(c.trim()));}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
+  else if(kind==='please'){if(c.trim()){typeKey('{ESC}');const full=c.trim()+storeSfx(c.trim());cmdSend(full);afterStore(full);}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
   else if(kind==='clear'){if(c){typeKey('{ESC}');S.cmd='';}else cmdSend('Clear');}
   else if(kind==='oops'){if(c){const m=/(\S+\s*)$/.exec(c);const n=m?m[1].length:1;typeKey('{BS '+n+'}');S.cmd=c.slice(0,c.length-n);}else cmdSend('Oops');}
   else if(kind==='bs'){typeKey('{BS}');S.cmd=c.slice(0,-1);}
