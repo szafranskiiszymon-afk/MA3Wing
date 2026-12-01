@@ -1090,7 +1090,7 @@ function openShapers(){
   function sideUI(){selRow.innerHTML='';rotHolder.innerHTML='';paints.length=0;
     S0.blades.forEach(b=>key(selRow,'Skalpel '+b.n,'height:36px;flex:1;font-size:12px'+(shSel===b.n?';background:#ffc71a;color:#1a1400':''),()=>{shSel=b.n;sideUI();draw();}));
     const b=S0.blades.find(x=>x.n===shSel)||S0.blades[0];const s=shState(b.n);
-    el('div','font-size:12px;color:#8e8e93;margin-top:6px',rotHolder,'Skalpel '+b.n+': A '+Math.round(s.a*100)+'%  ·  B '+Math.round(s.b*100)+'%');
+    el('div','font-size:12px;color:#8e8e93;margin-top:6px',rotHolder,'Skalpel '+b.n+(b.a&&b.b?': A '+Math.round(s.a*100)+'%  ·  B '+Math.round(s.b*100)+'%':': '+Math.round(s.a*100)+'% (jeden parametr – przesuwa cały skalpel)'));
     paints.push(shSlider(rotHolder,'Wsunięcie',()=>(s.a+s.b)/2,v=>{const d=v-(s.a+s.b)/2;s.a=Math.max(0,Math.min(1,s.a+d));s.b=Math.max(0,Math.min(1,s.b+d));shSet(b.a,s.a,0,100);shSet(b.b,s.b,0,100);draw();}));
     if(b.rot)paints.push(shSlider(rotHolder,'Obrót '+b.n,()=>s.rot,v=>{s.rot=v;shSet(b.rot,v,-45,45);draw();}));
     if(S0.rot){const g=shState('all');paints.push(shSlider(rotHolder,'Obrót całości',()=>g.rot,v=>{g.rot=v;shSet(S0.rot,v,-45,45);draw();}));}
@@ -1114,7 +1114,7 @@ function openShapers(){
       poly.setAttribute('fill',sel?'rgba(40,36,10,.92)':'rgba(20,20,24,.9)');poly.setAttribute('stroke',sel?'#ffc71a':'#666');poly.setAttribute('stroke-width','2');gr.appendChild(poly);});
     svg.insertAdjacentHTML('beforeend','<circle cx="'+C+'" cy="'+C+'" r="'+R+'" fill="none" stroke="#666" stroke-width="2"/>');
     S0.blades.forEach(b=>{const p=bladePts(b.n);
-      [[p[0],'A'],[p[1],'B']].forEach(h=>{const x=Math.max(C-R-14,Math.min(C+R+14,h[0][0])),y=Math.max(C-R-14,Math.min(C+R+14,h[0][1]));
+      (b.a&&b.b?[[p[0],'A'],[p[1],'B']]:[[[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2],'']]).forEach(h=>{const x=Math.max(C-R-14,Math.min(C+R+14,h[0][0])),y=Math.max(C-R-14,Math.min(C+R+14,h[0][1]));
         svg.insertAdjacentHTML('beforeend','<text x="'+x+'" y="'+y+'" fill="'+(b.n===shSel?'#ffc71a':'#9a9a9a')+'" font-size="13" font-family="Helvetica" text-anchor="middle">'+b.n+h[1]+'</text>');});});
   }
   let drag=null;
@@ -1124,7 +1124,7 @@ function openShapers(){
     const sector=((Math.round(((ang+90)%360+360)%360/90))%4)+1;      // 1 top, 2 right, 3 bottom, 4 left
     const b=S0.blades.find(x=>x.n===sector);if(!b)return;
     const q=rotP(p[0],p[1],-((sector-1)*90+(g.rot-0.5)*90));
-    shSel=b.n;drag={b:b,which:q[0]<-R/3?'a':(q[0]>R/3?'b':'ab'),y0:q[1],s0:Object.assign({},shState(b.n))};sideUI();draw();});
+    shSel=b.n;drag={b:b,which:!(b.a&&b.b)?'ab':(q[0]<-R/3?'a':(q[0]>R/3?'b':'ab')),y0:q[1],s0:Object.assign({},shState(b.n))};sideUI();draw();});
   svg.addEventListener('pointermove',e=>{if(!drag)return;const p=local(e),g=shState('all');
     const q=rotP(p[0],p[1],-((drag.b.n-1)*90+(g.rot-0.5)*90));const d=(q[1]-drag.y0)/R,s=shState(drag.b.n);
     if(drag.which!=='b')s.a=Math.max(0,Math.min(1,drag.s0.a+d));
