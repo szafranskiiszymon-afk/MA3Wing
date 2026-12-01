@@ -1078,7 +1078,9 @@ function openShapers(){
     const names=maAttrs.filter(a=>a&&(/shaper|frame/i.test(a.g)||/blade|shaper|frame/i.test(a.name))).map(a=>a.name+' ('+a.g+')');
     const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9',stage);
     const bx=el('div','width:560px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;padding:18px;font:13px -apple-system,sans-serif;color:#fff;line-height:1.5',w);
-    bx.innerHTML='<b>Shapers</b><br>Nie rozpoznałem skalpeli tego urządzenia. Atrybuty z MA:<br><span style="font-family:ui-monospace,Menlo,monospace;color:#ffc71a">'+esc(names.join(', ')||'(brak)')+'</span><br>Zrób zrzut i wyślij go – dopasuję nazwy.';
+    const allN=maAttrs.filter(Boolean).map(a=>a.name);
+    bx.innerHTML='<b>Shapers</b><br>Nie rozpoznałem skalpeli tego urządzenia. Atrybuty skalpeli z MA:<br><span style="font-family:ui-monospace,Menlo,monospace;color:#ffc71a">'+esc(names.join(', ')||'(brak)')+'</span>'+
+      '<br><br>Wszystkie atrybuty pierwszego zaznaczonego urządzenia ('+allN.length+'):<br><span style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#a1a1a6">'+esc(allN.join(', ')||'(brak – wtyczka nie przysłała atrybutów)')+'</span><br><br>Zrób zrzut i wyślij go – dopasuję nazwy.';
     w.addEventListener('pointerdown',()=>w.remove());return;}
   shWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9',stage);
   shWrap.addEventListener('pointerdown',e=>{if(e.target===shWrap){e.preventDefault();shWrap.remove();shWrap=null;}});
