@@ -457,7 +457,7 @@ function renderGroupBar(){
   const gs=groupsAvailable();if(gs.indexOf(curGroup)<0)curGroup=gs[0]||'Dimmer';
   gs.forEach(g=>{const fn=FG_ORDER.indexOf(g)+1;fgBtns[g]=key(fgBar,(fn>0?'<span class="fgn">'+fn+'</span>':'')+g,'height:30px;flex:1;min-width:0;font-size:11px',()=>{
     curGroup=g;encPage=0;renderEncoders();cmdSend('FeatureGroup "'+g+'"');});});
-  shBtn.style.display=shaperAttrs().blades.length?'':'none';
+  shBtn.style.display=(shaperAttrs().blades.length||maAttrs.some(a=>a&&(/shaper|frame/i.test(a.g)||/blade|shaper|frame/i.test(a.name))))?'':'none';
   renderEncoders();
 }
 let attrTimer=null;
@@ -1072,7 +1072,13 @@ function shSlider(parent,label,get,set){
 }
 function openShapers(){
   if(shWrap)shWrap.remove();
-  const S0=shaperAttrs();if(!S0.blades.length)return;
+  const S0=shaperAttrs();
+  if(!S0.blades.length){   // unknown naming: show what MA sent so it can be mapped
+    const names=maAttrs.filter(a=>a&&(/shaper|frame/i.test(a.g)||/blade|shaper|frame/i.test(a.name))).map(a=>a.name+' ('+a.g+')');
+    const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9',stage);
+    const bx=el('div','width:560px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;padding:18px;font:13px -apple-system,sans-serif;color:#fff;line-height:1.5',w);
+    bx.innerHTML='<b>Shapers</b><br>Nie rozpoznałem skalpeli tego urządzenia. Atrybuty z MA:<br><span style="font-family:ui-monospace,Menlo,monospace;color:#ffc71a">'+esc(names.join(', ')||'(brak)')+'</span><br>Zrób zrzut i wyślij go – dopasuję nazwy.';
+    w.addEventListener('pointerdown',()=>w.remove());return;}
   shWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9',stage);
   shWrap.addEventListener('pointerdown',e=>{if(e.target===shWrap){e.preventDefault();shWrap.remove();shWrap=null;}});
   const box=el('div','width:860px;height:560px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;box-shadow:0 10px 40px #000;display:flex;flex-direction:column;overflow:hidden',shWrap);box.classList.add('mabody');
