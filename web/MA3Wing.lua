@@ -77,8 +77,10 @@ end
 -- Wynik: "funkcja~nazwa~dmx24;..." - iPad ustawia set przez: Attribute "X" At Absolute Decimal24 <dmx>
 local function channelInfoRaw(lc)
     local sets, mn, mx = {}, nil, nil
+    local idx = 0      -- numer channel setu w calym kanale (jak w MA: At ChannelSet <nr> trzyma tryb kanalu)
     for _, cf in ipairs(children(lc)) do
         local fattr = tostring(prop(cf, 'attribute') or prop(cf, 'name') or '')
+        if fattr == 'NoFeature' then idx = idx + #children(cf) end
         if fattr ~= 'NoFeature' then
             if mn == nil then
                 mn = tonumber(prop(cf, 'physicalfrom')); mx = tonumber(prop(cf, 'physicalto'))
@@ -87,6 +89,7 @@ local function channelInfoRaw(lc)
             local okw, wh = pcall(function() return cf.wheel end)
             if okw and wh ~= nil and type(wh) ~= 'string' then slots = children(wh) end
             for _, cs in ipairs(children(cf)) do
+                idx = idx + 1
                 local n = clean(prop(cs, 'name')):gsub('^%s+', ''):gsub('%s+$', '')
                 local img, rgba = '', ''
                 local si = tonumber(prop(cs, 'wheelslotindex'))
@@ -99,7 +102,7 @@ local function channelInfoRaw(lc)
                 if n ~= '' and n ~= 'No Feature' and d1 and d2 and #sets < 120 then
                     local d = math.floor((d1 + d2) / 2)
                     if d > 16777215 then d = 16777215 end
-                    sets[#sets + 1] = clean(fattr) .. '~' .. n .. '~' .. d .. '~' .. clean(img) .. '~' .. rgba
+                    sets[#sets + 1] = clean(fattr) .. '~' .. n .. '~' .. d .. '~' .. clean(img) .. '~' .. rgba .. '~' .. idx
                 end
             end
         end
@@ -771,9 +774,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v29), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v30), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v29), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v30), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
