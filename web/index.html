@@ -705,6 +705,15 @@ function typeFeedback(k,v){
     t.attrs[+m[2]-1]={g:q[0],name:q[1],pretty:q[2]||q[1],sets:(q[5]||'').split(';').filter(Boolean).map(s=>{const x=s.split('~');return {fn:x[0],name:x[1],dmx:x[2],img:x[3]||'',rgb:x[4]||''};})};}
   clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},80);
 }
+// Sunblast pixel effects: pictures exported from the show's Images pool (MA3\gobo\sunblast)
+const SUNFX=[[/no\s*fx/i,'NO FX'],[/vertical lines?.*bounce|vertical.*<->/i,'Vertical Line Bouth'],[/vertical line\s*<-/i,'Vertical Line Left'],[/vertical line\s*->/i,'Vertical Line Right'],
+  [/horizontal.*up to d/i,'Horizontal dwn'],[/horizontal.*d(n|own) to up/i,'Horizontal UP'],[/horizontal.*bounce/i,'Horizontal Bounce'],[/^h\s*>-</i,'H Inside'],[/^h\s*<->/i,'H Outside'],
+  [/block\s*<-$/i,'Block Left'],[/block\s*->$/i,'Block Right'],[/block\s*(>-<|<->)/i,'Block Outisde'],[/lonely random/i,'RandomPix'],[/halves vertical/i,'XD'],[/halves horizontal/i,'Halves Horizontal'],
+  [/quat?ers? clockwise/i,'Clockwase'],[/pixel counter/i,'PixelCounterLockwise'],[/pixel clockwise/i,'Pixzel Clockwase'],[/wave/i,'Wafel'],[/duck/i,'Duck  Race'],[/stripes/i,'Stripes'],[/^fan\b/i,'FanSunblast'],[/^random$/i,'RandomPIXX']];
+function sunImg(type,name){if(!/sunblast/i.test(type||''))return '';const n=String(name||'').replace(/\s+select$/i,'').trim();
+  for(const m of SUNFX)if(m[0].test(n)){const u=goboUrl('SUNBLAST/'+m[1]+'.png');
+    return u?'<img src="'+u+'" style="width:58px;height:24px;object-fit:fill;background:#000;border:1px solid #555;border-radius:3px;image-rendering:pixelated" onerror="this.remove()">':'';}
+  return '';}
 function goboUrl(f){if(!f)return '';let base='';if(NATIVE){if(CFG.mode!=='bridge')return '';base='http://'+CFG.bridge;}
   const leaf=String(f).split('/').pop().toLowerCase();   // only the file name in the path (Windows rejects encoded '/'), full path as ?p=
   return base+'/gobo/'+encodeURIComponent(leaf)+'?p='+encodeURIComponent(String(f).toLowerCase());}
@@ -820,7 +829,7 @@ function renderGobo(){
     let label=generic&&setName&&!/^no feature$/i.test(setName)?setName:(it.name||'Preset 3.'+n);
     if(rk!==null&&generic&&!setName)label=rk===0?'Stop':(rk<0?'<'.repeat(Math.min(-rk,3)):'>'.repeat(Math.min(rk,3)))+(Math.abs(rk)>3?' '+Math.abs(rk):'');
     const isOpen=/open/i.test(label)||/^open$/i.test(setName);
-    const icon=(rk!==null?rotIcon(rk,44):'')||setIcon({img:img,name:isOpen?'open':label},44)||fxIcon(it.name||label,44)||fxIcon(setName,44)||'<span style="display:inline-block;width:44px;height:44px"></span>';
+    const icon=(rk!==null?rotIcon(rk,44):'')||sunImg(inf[0],setName||it.name)||setIcon({img:img,name:isOpen?'open':label},44)||fxIcon(it.name||label,44)||fxIcon(setName,44)||'<span style="display:inline-block;width:44px;height:44px"></span>';
     const b=tapKey(grid,'<span style="position:absolute;left:4px;top:2px;font-size:10px;opacity:.85">3.'+n+'</span>'+
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:3px">'+icon+
       '<span style="font-size:10px;line-height:1.1;max-height:2.2em;overflow:hidden;text-align:center;white-space:normal;word-break:break-word;max-width:100%;padding:0 3px;box-sizing:border-box">'+esc(label.replace(/\s+select$/i,''))+'</span></div>',
