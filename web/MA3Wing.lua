@@ -388,7 +388,7 @@ local function presetColor(p)
     for name, val in pairs(attrs) do
         if type(val) == 'table' and type(val[1]) == 'table' and val[1].absolute_value ~= nil then v[tostring(name)] = tonumber(val[1].absolute_value) end
     end
-    local function n01(x) if x == nil then return nil end; if x > 1.5 then x = x / 100 end; return math.max(0, math.min(1, x)) end
+    local function n01(x) if x == nil then return nil end; if x > 256 then x = x / 16777215 elseif x > 1.5 then x = x / 100 end; return math.max(0, math.min(1, x)) end   -- 24-bit DMX / procent / 0..1
     local r, g, b = n01(v.ColorRGB_R), n01(v.ColorRGB_G), n01(v.ColorRGB_B)
     if not (r or g or b) then
         local c, m, y = n01(v.ColorRGB_C or v.ColorSub_C), n01(v.ColorRGB_M or v.ColorSub_M), n01(v.ColorRGB_Y or v.ColorSub_Y)
@@ -765,9 +765,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v26), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v27), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v26), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v27), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
