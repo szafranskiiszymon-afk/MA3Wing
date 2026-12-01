@@ -619,8 +619,14 @@ const PER_PAGE=48;   // 6 x 8
 function poolFeedback(k,v){
   let m=/^(GRP|PRE\d+\.)(LIST|\d+)$/.exec(k);if(!m)return;
   const P=POOLS[m[1]];if(!P)return;
-  if(m[2]==='LIST'){P.list=v?v.split(',').map(Number):[];Object.keys(P.items).forEach(n=>{if(P.list.indexOf(+n)<0)delete P.items[n];});}
-  else{const q=v.split('|');P.items[+m[2]]={name:q[0]||'',col:/^#[0-9a-f]{6}$/i.test(q[1]||'')?q[1]:''};}
+  // removed objects are parked, not forgotten: the bridge only sends changes, so a preset re-stored with the
+  // same name/colour is not sent again - it must come back from the parked copy when it reappears in LIST
+  if(!P.parked)P.parked={};
+  if(m[2]==='LIST'){P.list=v?v.split(',').map(Number):[];
+    Object.keys(P.items).forEach(n=>{if(P.list.indexOf(+n)<0){P.parked[n]=P.items[n];delete P.items[n];}});
+    P.list.forEach(n=>{if(!P.items[n])P.items[n]=P.parked[n]||{name:'',col:''};delete P.parked[n];});}
+  else{const q=v.split('|'),it={name:q[0]||'',col:/^#[0-9a-f]{6}$/i.test(q[1]||'')?q[1]:''};
+    if(P.list&&P.list.indexOf(+m[2])<0)P.parked[+m[2]]=it;else P.items[+m[2]]=it;}
   clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},80);
 }
 const poolView=el('div','width:552px;flex:none;display:none;flex-direction:column;gap:8px',body);
