@@ -125,6 +125,7 @@ function feedback(line){
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
+  if(p[1]==='XYZS'||p[1]==='XYZP'){xyzFeedback(p[1],p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
@@ -1363,13 +1364,92 @@ key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>{padReset(1);cmdS
 key(padOnlyP.top,'Set','height:34px;width:80px;flex:none',()=>{padReset('all');PAD.mem={};cmdSend('Set Selection Property "Active"');});   // same as the wing's Set key: back to the whole selection after Prev/Next
 key(padOnlyP.top,'Zamknij pad','height:34px;width:120px;flex:none;background:#ffc71a;color:#1a1400',()=>{padOnly.style.display='none';});
 function openPadOnly(){closeCalc();padOnly.style.display='flex';padReadout();padPaintAll();}
-function isPosAttr(a){return !!a&&/^(Pan|Tilt)$/i.test(a.name);}
+// ===== Plan sceny (XYZ): all selected fixtures aim at ONE point on stage. Needs XYZ in MA (positions in patch + XYZ on) =====
+const cTabPlan=key(cTitle,'Plan sceny','height:34px;width:104px;flex:none;font-size:13px',()=>{calcView='plan';padSave();renderCalcView();xyzReq('scan');});
+cTitle.insertBefore(cTabPlan,cAttrPrev);
+const XYZ={st:null,pts:[],tgt:{x:0,y:3,z:1.5},seq:0,timer:null,wait:null,arm:null,form:{x0:-4,x1:4,y:0,z:5,floor:false},view:{x0:-10,x1:10,y0:-4,y1:12}};
+try{Object.assign(XYZ.form,JSON.parse(localStorage.getItem('ma3wing.xyzform')||'{}'));}catch(e){}
+function xyzReq(c){if(!wsOk)return;XYZ.seq++;XYZ.wait=c;try{ws.send('!xyz\t-\t'+XYZ.seq+'|'+c);}catch(e){}xyzRender();}
+function xyzFeedback(k,v){
+  if(k==='XYZS'){const q=v.split('|');XYZ.st={sel:+q[0]||0,modes:+q[1]||0,on:+q[2]||0,zero:+q[3]||0,canOn:q[4]==='1',undo:q[5]==='1',msg:q[6]||''};XYZ.wait=null;}
+  else if(k==='XYZP'){XYZ.pts=v?v.split(';').map(s=>{const q=s.split(':');return {fid:q[0],x:+q[1],y:+q[2],z:+q[3]};}):[];}
+  clearTimeout(XYZ.timer);XYZ.timer=setTimeout(xyzRender,60);}
+// XYZ attributes of the selection (names come from MA, e.g. XYZ_X / XYZ_Y / XYZ_Z)
+function xyzAttrs(){const r={};(maAttrs||[]).forEach(a=>{if(!a)return;const isX=/xyz/i.test(a.feat)||/xyz/i.test(a.name);if(!isX)return;
+  const m=/([XYZ])$/i.exec(a.name);if(m&&!r[m[1].toLowerCase()])r[m[1].toLowerCase()]=a.name;});return r.x&&r.y&&r.z?r:null;}
+function isPosAttr(a){return !!a&&(/^(Pan|Tilt)$/i.test(a.name)||/xyz/i.test(a.feat||'')||/^xyz/i.test(a.name));}
+const cPlanView=el('div','position:absolute;left:0;right:0;top:44px;bottom:0;display:none;gap:10px;padding:10px;background:#1a1a1d',cBox);
+const planL=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',cPlanView);
+const planInfo=el('div','height:34px;flex:none;background:#24242a;border-radius:6px;display:flex;align-items:center;padding:0 10px;font:13px -apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',planL,'');
+const planC=el('canvas','flex:1;min-height:0;width:100%;background:#0e0e10;border:1px solid #3a3a3f;border-radius:10px;touch-action:none',planL);
+const planR=el('div','width:250px;flex:none;display:flex;flex-direction:column;gap:6px;overflow:auto',cPlanView);
+function v2c(x,y){const r=planC.getBoundingClientRect(),V=XYZ.view;return [(x-V.x0)/(V.x1-V.x0)*r.width,(V.y1-y)/(V.y1-V.y0)*r.height];}
+function c2v(px,py){const r=planC.getBoundingClientRect(),V=XYZ.view;return [V.x0+px/r.width*(V.x1-V.x0),V.y1-py/r.height*(V.y1-V.y0)];}
+function planDraw(){const r=planC.getBoundingClientRect();if(!r.width)return;const dpr=window.devicePixelRatio||1;
+  planC.width=r.width*dpr;planC.height=r.height*dpr;const g=planC.getContext('2d');g.scale(dpr,dpr);const V=XYZ.view;
+  g.font='10px -apple-system,sans-serif';
+  for(let x=Math.ceil(V.x0);x<=V.x1;x++){const [px]=v2c(x,0);g.strokeStyle=x===0?'#3a3a40':'#1f1f23';g.beginPath();g.moveTo(px,0);g.lineTo(px,r.height);g.stroke();if(x%2===0){g.fillStyle='#4a4a50';g.fillText(x+'m',px+2,r.height-4);}}
+  for(let y=Math.ceil(V.y0);y<=V.y1;y++){const [,py]=v2c(0,y);g.strokeStyle=y===0?'#3a3a40':'#1f1f23';g.beginPath();g.moveTo(0,py);g.lineTo(r.width,py);g.stroke();if(y%2===0){g.fillStyle='#4a4a50';g.fillText(y+'m',3,py-2);}}
+  g.fillStyle='#5a5a60';g.fillText('widownia ↓',r.width/2-25,r.height-16);
+  const t=XYZ.tgt,[tx,ty]=v2c(t.x,t.y);
+  XYZ.pts.forEach(p=>{const [px,py]=v2c(p.x,p.y);g.strokeStyle='rgba(255,199,26,.18)';g.beginPath();g.moveTo(px,py);g.lineTo(tx,ty);g.stroke();});
+  XYZ.pts.forEach(p=>{const [px,py]=v2c(p.x,p.y);g.fillStyle='#0a84ff';g.fillRect(px-5,py-5,10,10);g.fillStyle='#8e8e93';g.fillText(p.fid,px+7,py+4);});
+  g.strokeStyle='#ffc71a';g.lineWidth=2;g.beginPath();g.arc(tx,ty,13,0,7);g.stroke();g.fillStyle='rgba(255,199,26,.25)';g.fill();g.lineWidth=1;
+  g.beginPath();g.moveTo(tx-20,ty);g.lineTo(tx+20,ty);g.moveTo(tx,ty-20);g.lineTo(tx,ty+20);g.strokeStyle='#ffc71a';g.stroke();}
+let planSendT=null;
+function planSend(){planSendT=null;const A=xyzAttrs();if(!A)return;const t=XYZ.tgt,f=v=>(Math.round(v*100)/100);
+  cmdSend('Attribute "'+A.x+'" At '+f(t.x)+' ; Attribute "'+A.y+'" At '+f(t.y)+' ; Attribute "'+A.z+'" At '+f(t.z));}
+function planMove(e){const r=planC.getBoundingClientRect();const [x,y]=c2v(e.clientX-r.left,e.clientY-r.top);
+  XYZ.tgt.x=Math.round(x*10)/10;XYZ.tgt.y=Math.round(y*10)/10;planDraw();planInfoUpd();if(!planSendT)planSendT=setTimeout(planSend,80);}
+let planDrag=false;
+planC.addEventListener('pointerdown',e=>{e.preventDefault();planC.setPointerCapture(e.pointerId);planDrag=true;planMove(e);});
+planC.addEventListener('pointermove',e=>{if(planDrag)planMove(e);});
+['pointerup','pointercancel'].forEach(n=>planC.addEventListener(n,()=>{planDrag=false;}));
+function planInfoUpd(){const t=XYZ.tgt,A=xyzAttrs();
+  planInfo.innerHTML=A?'<span style="color:#8e8e93">Punkt</span>&nbsp;<b style="color:#ffc71a">X '+t.x.toFixed(1)+' · Y '+t.y.toFixed(1)+' · Z '+t.z.toFixed(1)+' m</b>'
+    :'<span style="color:#ff9f0a">Brak atrybutów XYZ w zaznaczeniu – włącz XYZ obok</span>';}
+// buttons that change the show: first tap arms, second tap (within 4 s) confirms
+function armKey(parent,label,armLabel,fn){const b=key(parent,label,'height:44px;flex:none;font-size:13px;white-space:normal;line-height:1.1',()=>{
+  if(XYZ.arm===b){XYZ.arm=null;fn();return;}XYZ.arm=b;b.innerHTML=armLabel;b.style.background='#a32a26';b.style.color='#fff';
+  setTimeout(()=>{if(XYZ.arm===b)XYZ.arm=null;b.innerHTML=label;b.style.background='';b.style.color='';},4000);});return b;}
+const planSt=el('div','font:12px/1.35 -apple-system,sans-serif;color:#c7c7cc;background:#24242a;border-radius:6px;padding:7px 9px;flex:none',planR,'');
+key(planR,'Sprawdź','height:36px;flex:none;font-size:13px',()=>xyzReq('scan'));
+const bOn=armKey(planR,'Włącz XYZ<br><span class="sub">dla typów zaznaczonych lamp</span>','Stuknij jeszcze raz<br><span class="sub">zmienia typy urządzeń</span>',()=>xyzReq('on'));
+const zRow=el('div','display:flex;align-items:center;gap:6px;flex:none;font:12px -apple-system,sans-serif;color:#8e8e93',planR,'Wysokość Z');
+const zIn=el('input','flex:1',zRow);zIn.type='range';zIn.min=0;zIn.max=8;zIn.step=0.1;zIn.value=XYZ.tgt.z;
+const zLab=el('b','width:44px;text-align:right;color:#ffc71a',zRow,'');
+zIn.addEventListener('input',()=>{XYZ.tgt.z=+zIn.value;zLab.textContent=(+zIn.value).toFixed(1)+' m';planInfoUpd();if(!planSendT)planSendT=setTimeout(planSend,80);});
+zLab.textContent=XYZ.tgt.z.toFixed(1)+' m';
+const zQ=el('div','display:flex;gap:4px;flex:none',planR);
+[['Podłoga',0],['Twarz',1.7],['2 m',2]].forEach(([t,v])=>key(zQ,t,'flex:1;height:32px;font-size:12px',()=>{XYZ.tgt.z=v;zIn.value=v;zLab.textContent=v.toFixed(1)+' m';planInfoUpd();planSend();}));
+const form=el('div','background:#202024;border-radius:6px;padding:7px;display:grid;grid-template-columns:auto 1fr;gap:4px 6px;align-items:center;font:12px -apple-system,sans-serif;color:#8e8e93;flex:none',planR);
+el('div','grid-column:1/3;color:#c7c7cc;font-weight:600',form,'Rozstaw lampy w linii (patch)');
+const fIn={};
+[['x0','Od X (m)'],['x1','Do X (m)'],['y','Y – głębia (m)'],['z','Z – wysokość (m)']].forEach(([k,t])=>{el('div','',form,t);
+  const i=el('input','width:100%;box-sizing:border-box;background:#000;color:#ffc71a;border:1px solid #3a3a3f;border-radius:4px;padding:4px 6px;font:14px ui-monospace,Menlo,monospace',form);
+  i.type='number';i.step='0.1';i.inputMode='decimal';i.value=XYZ.form[k];i.addEventListener('change',()=>{XYZ.form[k]=parseFloat(i.value)||0;xyzSaveForm();planDraw();});fIn[k]=i;});
+const fFloor=key(form,'','grid-column:1/3;height:30px;font-size:12px',()=>{XYZ.form.floor=!XYZ.form.floor;xyzSaveForm();xyzRender();});
+function xyzSaveForm(){try{localStorage.setItem('ma3wing.xyzform',JSON.stringify(XYZ.form));}catch(e){}}
+armKey(planR,'Rozstaw zaznaczone<br><span class="sub">po kolei wg numerów</span>','Stuknij jeszcze raz<br><span class="sub">zmienia pozycje w patchu</span>',()=>{const F=XYZ.form;
+  xyzReq(['line',F.x0,F.x1,F.y,F.z,F.floor?1:0].join('|'));});
+const bUndo=key(planR,'Cofnij rozstaw','height:36px;flex:none;font-size:13px',()=>xyzReq('undo'));
+function xyzRender(){const s=XYZ.st;let h;
+  if(XYZ.wait)h='<span style="color:#8e8e93">czekam na wtyczkę…</span>';
+  else if(!s)h='<span style="color:#8e8e93">Stuknij „Sprawdź” (wtyczka v39)</span>';
+  else{const ok=c=>c?'<span style="color:#34c759">✓</span>':'<span style="color:#ff9f0a">✗</span>';
+    h='Zaznaczone: <b>'+s.sel+'</b><br>'+ok(s.modes&&s.on===s.modes)+' XYZ: '+s.on+'/'+s.modes+' trybów DMX'+(s.modes&&!s.canOn?' <span style="color:#ff453a">(brak opcji)</span>':'')+
+      '<br>'+ok(s.sel&&!s.zero)+' Pozycje w patchu: '+(s.zero?s.zero+' lamp w punkcie 0':'ustawione')+(s.msg?'<br><span style="color:#ffc71a">'+s.msg+'</span>':'');}
+  planSt.innerHTML=h;bUndo.style.display=s&&s.undo?'':'none';
+  fFloor.innerHTML=XYZ.form.floor?'Lampy <b>stoją</b> na podłodze':'Lampy <b>wiszą</b> (głową w dół)';
+  if(s&&s.modes&&s.on===s.modes)bOn.style.opacity=.5;else bOn.style.opacity=1;
+  planInfoUpd();planDraw();}
 function renderCalcView(){const a=calcAttr(),pos=isPosAttr(a);
-  cTabCalc.style.display=cTabPad.style.display=pos?'':'none';
-  const pad=pos&&calcView==='pad';
-  cPadView.style.display=pad?'flex':'none';
-  [[cTabCalc,!pad],[cTabPad,pad]].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});
-  if(pad){padClearMem();padDotTo();padPaintAll();}}
+  cTabCalc.style.display=cTabPad.style.display=cTabPlan.style.display=pos?'':'none';
+  const pad=pos&&calcView==='pad',plan=pos&&calcView==='plan';
+  cPadView.style.display=pad?'flex':'none';cPlanView.style.display=plan?'flex':'none';
+  [[cTabCalc,!pad&&!plan],[cTabPad,pad],[cTabPlan,plan]].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});
+  if(pad){padClearMem();padDotTo();padPaintAll();}
+  if(plan){xyzRender();requestAnimationFrame(planDraw);if(!XYZ.st)xyzReq('scan');}}
 const cPad=el('div','width:330px;flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:5px',cMain);
 const cSide=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',cMain);
 const cTabs=el('div','display:flex;gap:4px;height:34px;flex:none',cSide);
