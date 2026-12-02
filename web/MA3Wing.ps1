@@ -423,15 +423,15 @@ function Invoke-Line([string]$line) {
     if ($parts.Count -lt 3) { return }
     if ($parts[0] -eq '!keys') { Send-MAKeys $parts[1] $parts[2]; return }
     if ($parts[0] -eq '!hold') { Send-MAHold $parts[1] $parts[2]; return }
-    if (($parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq' -or $parts[0] -eq '!xyz') -and -not $IsConsole) {   # enkodery / okno egzekutora -> plik dla wtyczki
+    if (($parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq') -and -not $IsConsole) {   # enkodery / okno egzekutora -> plik dla wtyczki
         $file = Join-Path $env:TEMP ('MA3Wing-' + $parts[0].Substring(1) + '.txt')
         try { [IO.File]::WriteAllText($file, $parts[2], (New-Object Text.UTF8Encoding $false)) } catch {}
         return
     }
-    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline' -or $parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq' -or $parts[0] -eq '!xyz')) {
+    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline' -or $parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq')) {
         # konsola: wtyczka nie widzi plikow laptopa -> przekazujemy przez zmienna uzytkownika w MA
         $v = $parts[2] -replace '%', '%25' -replace '"', '%22' -replace ';', '%3B'
-        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } elseif ($parts[0] -eq '!enc') { 'MA3W_ENC' } elseif ($parts[0] -eq '!encfn') { 'MA3W_ENCFN' } elseif ($parts[0] -eq '!seq') { 'MA3W_SEQ' } elseif ($parts[0] -eq '!xyz') { 'MA3W_XYZ' } else { 'MA3W_CL' }
+        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } elseif ($parts[0] -eq '!enc') { 'MA3W_ENC' } elseif ($parts[0] -eq '!encfn') { 'MA3W_ENCFN' } elseif ($parts[0] -eq '!seq') { 'MA3W_SEQ' } else { 'MA3W_CL' }
         $parts = @('/cmd', 's', ('SetUserVariable "' + $var + '" "' + $v + '"'))
     }
     elseif ($parts[0] -eq '!esc') {          # klawisz Esc z iPada -> wtyczka naciska Esc w MA (zamyka okna)

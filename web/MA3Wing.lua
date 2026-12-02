@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v41): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v38): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,7 +807,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v41): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v38): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -891,214 +891,6 @@ local function cmdqTick()
     end
     cmdqLast = maxSeq      -- przy starcie wtyczki: tylko zapamietaj, nie wykonuj starych
 end
--- ===== XYZ (v41): przygotowanie show pod "wszystkie urzadzenia w jeden punkt" =====
--- iPad prosi: "seq|scan" | "seq|on" | "seq|line|x0|x1|y|z|floor" | "seq|undo" (plik MA3Wing-xyz.txt albo zmienna MA3W_XYZ)
--- scan tylko czyta; on / line / undo zmieniaja patch (iPad pyta o potwierdzenie)
-local XYZL, xyzSig, xyzNow, xyzCmd, xyzUndo, xyzMsg, xyzDumped = {}, '', false, nil, nil, '', false
-local function propNames(h)
-    local t = {}
-    local okc, n = pcall(function() return h:PropertyCount() end)
-    if okc and tonumber(n) then
-        for i = 0, n - 1 do
-            local ok, nm = pcall(function() return h:PropertyName(i) end)
-            if ok and nm then t[#t + 1] = tostring(nm) end
-        end
-    end
-    return t
-end
-local function findProp(h, pats)
-    local names = propNames(h)
-    for _, p in ipairs(pats) do
-        for _, nm in ipairs(names) do if nm:lower():gsub('[%s_]', '') == p then return nm end end
-    end
-    return nil
-end
-local function getP(h, nm)
-    local ok, v = pcall(function() return h:Get(nm) end)
-    if ok and v ~= nil then return v end
-    return prop(h, nm)
-end
-local function same(now, v)
-    if now == nil then return false end
-    if tostring(now) == tostring(v) then return true end
-    local a, b = tonumber(now), tonumber(v)
-    return a ~= nil and b ~= nil and a == b
-end
-local function setP(h, nm, v, addr)
-    if pcall(function() h:Set(nm, v) end) and same(getP(h, nm), v) then return true end
-    if addr then pcall(Cmd, string.format('Set %s Property "%s" "%s"', addr, nm, tostring(v))) end
-    return same(getP(h, nm), v)
-end
-local function isYes(v)
-    local s = tostring(v or ''):lower()
-    return s == 'yes' or s == 'true' or s == '1' or s == 'on'
-end
--- XYZ w trybie DMX: MA trzyma to jako true/false, probujemy kilka zapisow i sprawdzamy odczytem
-local function setYes(h, nm, addr)
-    for _, v in ipairs({true, 'Yes', 'true', 1}) do
-        pcall(function() h:Set(nm, v) end)
-        if isYes(getP(h, nm)) then return true end
-    end
-    if addr then
-        for _, v in ipairs({'Yes', 'true', '1'}) do
-            pcall(Cmd, string.format('Set %s Property "%s" "%s"', addr, nm, v))
-            if isYes(getP(h, nm)) then return true end
-        end
-    end
-    return false
-end
--- tryb DMX i typ urzadzenia (rodzic kanalu logicznego)
-local function modeOf(sf)
-    local okc, chans = pcall(GetUIChannels, sf)
-    if not okc or type(chans) ~= 'table' or chans[1] == nil then return nil end
-    local h = logicalChannel(chans[1])
-    local mode = nil
-    for _ = 1, 12 do
-        if h == nil then break end
-        local okp, par = pcall(function() return h:Parent() end)
-        if not okp or par == nil then break end
-        h = par
-        local okk, cls = pcall(function() return h:GetClass() end)
-        if okk and cls == 'DMXMode' then mode = h end
-        if okk and cls == 'FixtureType' then return mode, h end
-    end
-    return mode, nil
-end
--- zaznaczone urzadzenia (pelne urzadzenia, bez powtorzen)
-local function xyzSelection()
-    local list, seen = {}, {}
-    local ok, idx = pcall(SelectionFirst)
-    local guard = 0
-    while ok and idx ~= nil and guard < 3000 do
-        guard = guard + 1
-        local oks, sub = pcall(GetSubfixture, idx)
-        local fid = oks and sub and tonumber(prop(sub, 'fid'))
-        local fix = sub
-        -- komorka urzadzenia wielokomorkowego: pozycja jest w urzadzeniu-rodzicu
-        if sub and fid == nil then
-            local okp, par = pcall(function() return sub:Parent() end)
-            if okp and par and tonumber(prop(par, 'fid')) then fix = par; fid = tonumber(prop(par, 'fid')) end
-        end
-        if fix and not seen[fix] then
-            seen[fix] = true
-            local mode, ft = modeOf(idx)
-            list[#list + 1] = { idx = idx, fix = fix, fid = fid, mode = mode, ft = ft }
-        end
-        ok, idx = pcall(SelectionNext, idx)
-    end
-    return list
-end
-local POSP = { x = {'posx', 'positionx'}, y = {'posy', 'positiony'}, z = {'posz', 'positionz'},
-               rx = {'rotx', 'rotationx'}, ry = {'roty', 'rotationy'}, rz = {'rotz', 'rotationz'} }
-local function posNames(fix)
-    local r = {}
-    for k, pats in pairs(POSP) do r[k] = findProp(fix, pats) end
-    return r
-end
-local function addrOf(h) local ok, a = pcall(function() return h:ToAddr() end); return ok and a or nil end
-local function xyzDump(sel)
-    if xyzDumped or #sel == 0 then return end
-    xyzDumped = true
-    pcall(function()
-        local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-xyzdump.txt]], 'w')
-        if not f then return end
-        local s = sel[1]
-        local function dumpObj(title, h)
-            f:write('== ', title, ' ', tostring(h and addrOf(h)), '\n')
-            if h == nil then return end
-            for _, nm in ipairs(propNames(h)) do f:write(nm, ' = ', tostring(getP(h, nm)), '\n') end
-        end
-        dumpObj('fixture', s.fix); dumpObj('mode', s.mode); dumpObj('type', s.ft)
-        f:close()
-    end)
-end
-local function xyzExec(c, sel)
-    local verb = c[1]
-    if verb == 'on' then
-        local done, fail, seenM = 0, 0, {}
-        for _, s in ipairs(sel) do
-            if s.mode and not seenM[s.mode] then
-                seenM[s.mode] = true
-                local nm = findProp(s.mode, {'xyz', 'usexyz', 'activatexyz'})
-                fail = fail + 1   -- v41: bez zapisu do typu urzadzenia na zywo (podejrzenie crasha onPC 02.12 13:18)
-            end
-        end
-        if fail > 0 then
-            xyzMsg = 'MA nie pozwolilo wlaczyc XYZ z wtyczki (' .. fail .. ' tryb.) - wlacz recznie w Patch'
-        else
-            xyzMsg = string.format('XYZ wlaczone w %d trybach DMX', done)
-        end
-    elseif verb == 'line' then
-        local x0, x1, y, z, floor = tonumber(c[2]) or -4, tonumber(c[3]) or 4, tonumber(c[4]) or 0, tonumber(c[5]) or 5, c[6] == '1'
-        table.sort(sel, function(a, b) return (a.fid or 0) < (b.fid or 0) end)
-        local undo, n, ok = {}, #sel, 0
-        for i, s in ipairs(sel) do
-            local pn = posNames(s.fix)
-            if pn.x and pn.y and pn.z then
-                local u = { fix = s.fix, addr = addrOf(s.fix), v = {} }
-                for k, nm in pairs(pn) do u.v[nm] = getP(s.fix, nm) end
-                undo[#undo + 1] = u
-                local x = n > 1 and (x0 + (x1 - x0) * (i - 1) / (n - 1)) or (x0 + x1) / 2
-                local a = u.addr
-                local good = setP(s.fix, pn.x, string.format('%.2f', x), a)
-                good = setP(s.fix, pn.y, string.format('%.2f', y), a) and good
-                good = setP(s.fix, pn.z, string.format('%.2f', z), a) and good
-                if pn.rx then setP(s.fix, pn.rx, floor and '180' or '0', a) end
-                if good then ok = ok + 1 end
-            end
-        end
-        xyzUndo = undo
-        xyzMsg = string.format('rozstawiono %d z %d urzadzen', ok, n)
-    elseif verb == 'undo' then
-        local n = 0
-        for _, u in ipairs(xyzUndo or {}) do
-            for nm, v in pairs(u.v) do setP(u.fix, nm, tostring(v), u.addr) end
-            n = n + 1
-        end
-        xyzUndo = nil
-        xyzMsg = 'przywrocono pozycje ' .. n .. ' urzadzen'
-    end
-end
-local function xyzBuild()
-    local sel = xyzSelection()
-    xyzDump(sel)
-    if xyzCmd then local c = xyzCmd; xyzCmd = nil; local ok, err = pcall(xyzExec, c, sel); if not ok then xyzMsg = 'blad: ' .. tostring(err) end end
-    local modes, on, seenM, zero, pts, xyzName = 0, 0, {}, 0, {}, ''
-    for i, s in ipairs(sel) do
-        if s.mode and not seenM[s.mode] then
-            seenM[s.mode] = true; modes = modes + 1
-            local nm = findProp(s.mode, {'xyz', 'usexyz', 'activatexyz'})
-            if nm then xyzName = nm; if isYes(getP(s.mode, nm)) then on = on + 1 end end
-        end
-        local pn = posNames(s.fix)
-        local x, y, z = tonumber(pn.x and getP(s.fix, pn.x)) or 0, tonumber(pn.y and getP(s.fix, pn.y)) or 0, tonumber(pn.z and getP(s.fix, pn.z)) or 0
-        if x == 0 and y == 0 and z == 0 then zero = zero + 1 end
-        if i <= 80 then pts[#pts + 1] = string.format('%s:%.2f:%.2f:%.2f', tostring(s.fid or '?'), x, y, z) end
-    end
-    local L = {
-        {'XYZS', table.concat({#sel, modes, on, zero, xyzName ~= '' and 1 or 0, xyzUndo and 1 or 0, clean(xyzMsg)}, '|')},
-        {'XYZP', table.concat(pts, ';')},
-    }
-    local sg = {}
-    for _, kv in ipairs(L) do sg[#sg + 1] = kv[1] .. '=' .. kv[2] end
-    return L, table.concat(sg, ';')
-end
-local lastXyzT = nil
-local function xyzFeed(t)
-    if t == nil or t == '' or t == lastXyzT then return end
-    local first = (lastXyzT == nil)
-    lastXyzT = t
-    local parts = {}
-    for p in (t .. '|'):gmatch('([^|]*)|') do parts[#parts + 1] = p end
-    table.remove(parts, 1)                     -- numer zadania
-    if parts[1] == 'scan' then xyzNow = true
-    elseif not first and (parts[1] == 'on' or parts[1] == 'line' or parts[1] == 'undo') then xyzCmd = parts; xyzNow = true end
-end
-local function xyzTick()
-    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
-    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-xyz.txt', 'r')
-    if f then local t = f:read('*a') or ''; f:close(); xyzFeed(t) end
-end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
 local function userVar(n)
@@ -1114,8 +906,6 @@ local function varTick()
         if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
         lastVarEsc = e
     end
-    local xv = userVar('MA3W_XYZ')
-    if xv ~= nil then xyzFeed(pdec(xv)) end
     local sv = userVar('MA3W_SEQ')
     if sv ~= nil then seqFeed(pdec(sv)) end
     local fv = userVar('MA3W_ENCFN')
@@ -1155,7 +945,6 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
-    for _, kv in ipairs(XYZL) do put(kv[1], kv[2]) end
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
     if sel ~= nil then put('SEL', sel) end
@@ -1235,9 +1024,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v41), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v38), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v41), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v38), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1257,7 +1046,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick(); xyzTick(); cmdqTick() end
+        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick(); cmdqTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
@@ -1278,12 +1067,6 @@ local function run()
             seqNow = false
             local okq, sl, ssig = pcall(seqBuild)
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
-        end
-        if xyzNow then                              -- XYZ: na zadanie z iPada (sprawdz / wlacz / rozstaw)
-            xyzNow = false
-            local okx, xl, xsig = pcall(xyzBuild)
-            if okx and xsig ~= xyzSig then XYZL, xyzSig, changed = xl, xsig, true end
-            if not okx then say('XYZ: ' .. tostring(xl)) end
         end
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
