@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v39): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v40): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,7 +807,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v39): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v40): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -891,7 +891,7 @@ local function cmdqTick()
     end
     cmdqLast = maxSeq      -- przy starcie wtyczki: tylko zapamietaj, nie wykonuj starych
 end
--- ===== XYZ (v39): przygotowanie show pod "wszystkie urzadzenia w jeden punkt" =====
+-- ===== XYZ (v40): przygotowanie show pod "wszystkie urzadzenia w jeden punkt" =====
 -- iPad prosi: "seq|scan" | "seq|on" | "seq|line|x0|x1|y|z|floor" | "seq|undo" (plik MA3Wing-xyz.txt albo zmienna MA3W_XYZ)
 -- scan tylko czyta; on / line / undo zmieniaja patch (iPad pyta o potwierdzenie)
 local XYZL, xyzSig, xyzNow, xyzCmd, xyzUndo, xyzMsg, xyzDumped = {}, '', false, nil, nil, '', false
@@ -918,18 +918,34 @@ local function getP(h, nm)
     if ok and v ~= nil then return v end
     return prop(h, nm)
 end
+local function same(now, v)
+    if now == nil then return false end
+    if tostring(now) == tostring(v) then return true end
+    local a, b = tonumber(now), tonumber(v)
+    return a ~= nil and b ~= nil and a == b
+end
 local function setP(h, nm, v, addr)
-    if pcall(function() h:Set(nm, v) end) then
-        local now = getP(h, nm)
-        if tostring(now) == tostring(v) or tonumber(now) == tonumber(v) then return true end
-    end
+    if pcall(function() h:Set(nm, v) end) and same(getP(h, nm), v) then return true end
     if addr then pcall(Cmd, string.format('Set %s Property "%s" "%s"', addr, nm, tostring(v))) end
-    local now = getP(h, nm)
-    return tostring(now) == tostring(v) or (tonumber(now) ~= nil and tonumber(now) == tonumber(v))
+    return same(getP(h, nm), v)
 end
 local function isYes(v)
     local s = tostring(v or ''):lower()
     return s == 'yes' or s == 'true' or s == '1' or s == 'on'
+end
+-- XYZ w trybie DMX: MA trzyma to jako true/false, probujemy kilka zapisow i sprawdzamy odczytem
+local function setYes(h, nm, addr)
+    for _, v in ipairs({true, 'Yes', 'true', 1}) do
+        pcall(function() h:Set(nm, v) end)
+        if isYes(getP(h, nm)) then return true end
+    end
+    if addr then
+        for _, v in ipairs({'Yes', 'true', '1'}) do
+            pcall(Cmd, string.format('Set %s Property "%s" "%s"', addr, nm, v))
+            if isYes(getP(h, nm)) then return true end
+        end
+    end
+    return false
 end
 -- tryb DMX i typ urzadzenia (rodzic kanalu logicznego)
 local function modeOf(sf)
@@ -1004,10 +1020,14 @@ local function xyzExec(c, sel)
             if s.mode and not seenM[s.mode] then
                 seenM[s.mode] = true
                 local nm = findProp(s.mode, {'xyz', 'usexyz', 'activatexyz'})
-                if nm and setP(s.mode, nm, 'Yes', addrOf(s.mode)) then done = done + 1 else fail = fail + 1 end
+                if nm and setYes(s.mode, nm, addrOf(s.mode)) then done = done + 1 else fail = fail + 1 end
             end
         end
-        xyzMsg = string.format('XYZ wlaczone w %d trybach DMX%s', done, fail > 0 and (', nie udalo sie w ' .. fail) or '')
+        if fail > 0 then
+            xyzMsg = 'MA nie pozwolilo wlaczyc XYZ z wtyczki (' .. fail .. ' tryb.) - wlacz recznie w Patch'
+        else
+            xyzMsg = string.format('XYZ wlaczone w %d trybach DMX', done)
+        end
     elseif verb == 'line' then
         local x0, x1, y, z, floor = tonumber(c[2]) or -4, tonumber(c[3]) or 4, tonumber(c[4]) or 0, tonumber(c[5]) or 5, c[6] == '1'
         table.sort(sel, function(a, b) return (a.fid or 0) < (b.fid or 0) end)
@@ -1215,9 +1235,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v39), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v40), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v39), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v40), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}

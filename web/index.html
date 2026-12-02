@@ -1435,10 +1435,10 @@ armKey(planR,'Rozstaw zaznaczone<br><span class="sub">po kolei wg numerów</span
 const bUndo=key(planR,'Cofnij rozstaw','height:36px;flex:none;font-size:13px',()=>xyzReq('undo'));
 function xyzRender(){const s=XYZ.st;let h;
   if(XYZ.wait)h='<span style="color:#8e8e93">czekam na wtyczkę…</span>';
-  else if(!s)h='<span style="color:#8e8e93">Stuknij „Sprawdź” (wtyczka v39)</span>';
+  else if(!s)h='<span style="color:#8e8e93">Stuknij „Sprawdź” (wtyczka v40)</span>';
   else{const ok=c=>c?'<span style="color:#34c759">✓</span>':'<span style="color:#ff9f0a">✗</span>';
     h='Zaznaczone: <b>'+s.sel+'</b><br>'+ok(s.modes&&s.on===s.modes)+' XYZ: '+s.on+'/'+s.modes+' trybów DMX'+(s.modes&&!s.canOn?' <span style="color:#ff453a">(brak opcji)</span>':'')+
-      '<br>'+ok(s.sel&&!s.zero)+' Pozycje w patchu: '+(s.zero?s.zero+' lamp w punkcie 0':'ustawione')+(s.msg?'<br><span style="color:#ffc71a">'+s.msg+'</span>':'');}
+      '<br>'+ok(s.sel&&!s.zero)+' Pozycje w patchu: '+(s.zero?s.zero+' lamp w punkcie 0':'ustawione')+(s.msg?'<br><span style="color:#ffc71a">'+s.msg+'</span>':'')+(s.modes&&s.on<s.modes?'<br><span style="color:#8e8e93">Ręcznie: Menu › Patch › Fixture Types › typ › Edit › kolumna XYZ = Yes, wyjdź z Patch i zapisz</span>':'');}
   planSt.innerHTML=h;bUndo.style.display=s&&s.undo?'':'none';
   fFloor.innerHTML=XYZ.form.floor?'Lampy <b>stoją</b> na podłodze':'Lampy <b>wiszą</b> (głową w dół)';
   if(s&&s.modes&&s.on===s.modes)bOn.style.opacity=.5;else bOn.style.opacity=1;
