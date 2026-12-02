@@ -1286,6 +1286,8 @@ calc.addEventListener('pointerdown',e=>{if(e.target===calc){e.preventDefault();c
 const cBox=el('div','width:820px;height:470px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;box-shadow:0 10px 40px #000;display:flex;flex-direction:column;overflow:hidden',calc);cBox.classList.add('mabody');
 const cTitle=el('div','height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:#24242a',cBox);cTitle.classList.add('matitle');
 const cTitleT=el('div','flex:1;font:600 15px -apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',cTitle,'');
+const cTabCalc=key(cTitle,'Kalkulator','height:34px;width:104px;flex:none;font-size:13px',()=>{calcView='calc';padSave();renderCalcView();});
+const cTabPad=key(cTitle,'Pad XY','height:34px;width:90px;flex:none;font-size:13px',()=>{calcView='pad';padSave();renderCalcView();});
 const cAttrPrev=key(cTitle,'◀','height:34px;width:40px;flex:none',()=>stepCalc(-1));
 const cAttrNext=key(cTitle,'▶','height:34px;width:40px;flex:none',()=>stepCalc(1));
 key(cTitle,'✕','height:34px;width:44px;flex:none;background:#a32a26;color:#fff',()=>closeCalc());
@@ -1294,6 +1296,63 @@ const cModes=el('div','display:flex;gap:4px;flex:none',cRow);
 const cInput=el('div','flex:1;min-width:0;background:#000;border-radius:6px;display:flex;align-items:center;padding:0 12px;font:18px ui-monospace,Menlo,monospace;color:#ffc71a;white-space:nowrap;overflow:hidden',cRow,'');
 const cAllBtn=key(cRow,'','height:40px;width:150px;flex:none;font-size:11px;white-space:normal;line-height:1.15',()=>{calcAll=!calcAll;renderCalc();});
 const cMain=el('div','flex:1;min-height:0;display:flex;gap:10px;padding:10px',cBox);
+// ===== Pad XY (Pan/Tilt), relative like MA's trackball: dragging moves the whole selection by the same amount =====
+let calcView='calc';try{calcView=localStorage.getItem('ma3wing.calcview')||'calc';}catch(e){}
+function padSave(){try{localStorage.setItem('ma3wing.calcview',calcView);}catch(e){}}
+cBox.style.position='relative';
+const cPadView=el('div','position:absolute;left:0;right:0;top:44px;bottom:0;display:none;gap:10px;padding:10px;background:#1a1a1d',cBox);
+const PAD={fine:false,lock:'',acc:{p:0,t:0},tot:{p:0,t:0},timer:null,dot:[]};
+function padFlush(){PAD.timer=null;
+  [['Pan','p'],['Tilt','t']].forEach(([a,k])=>{const v=Math.round(PAD.acc[k]*10)/10;if(Math.abs(v)>=0.1){PAD.acc[k]-=v;cmdSend('Attribute "'+a+'" At '+(v>0?'+ ':'- ')+Math.abs(v));}});
+  padReadout();}
+function padReadout(){document.querySelectorAll('.padRead').forEach(e=>{e.innerHTML='<span style="color:#8e8e93">Pan</span>&nbsp;<b style="color:#ffc71a">'+(PAD.tot.p>=0?'+':'')+PAD.tot.p.toFixed(1)+'°</b> &nbsp; <span style="color:#8e8e93">Tilt</span>&nbsp;<b style="color:#ffc71a">'+(PAD.tot.t>=0?'+':'')+PAD.tot.t.toFixed(1)+'°</b>';});}
+function makePad(parent,big){
+  const wrap=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',parent);
+  const top=el('div','display:flex;gap:6px;align-items:center;height:34px;flex:none',wrap);
+  const rd=el('div','flex:1;background:#24242a;border-radius:6px;height:34px;display:flex;align-items:center;padding:0 10px;font:14px -apple-system,sans-serif',top,'');rd.className='padRead';
+  const pad=el('div','position:relative;flex:1;background:#0e0e10;border:1px solid #3a3a3f;border-radius:10px;touch-action:none;overflow:hidden',wrap);
+  pad.innerHTML='<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#2c2c30"></div><div style="position:absolute;top:50%;left:0;right:0;height:1px;background:#2c2c30"></div>'+
+    '<div style="position:absolute;inset:25%;border:1px dashed #2c2c30;border-radius:6px"></div>'+
+    '<div class="pdot" style="position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #ffc71a;background:rgba(255,199,26,.2)"></div>'+
+    '<div style="position:absolute;left:8px;bottom:6px;font:11px -apple-system,sans-serif;color:#5a5a60">przeciągnij: Pan ←→ · Tilt ↑↓ (względnie, całe zaznaczenie)</div>';
+  const dot=pad.querySelector('.pdot');let d=null;
+  pad.addEventListener('pointerdown',e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);d={x:e.clientX,y:e.clientY};dot.style.transition='none';});
+  pad.addEventListener('pointermove',e=>{if(!d)return;const r=pad.getBoundingClientRect(),k=PAD.fine?1/7:1;
+    const dx=(e.clientX-d.x)/r.width*180*k,dy=-(e.clientY-d.y)/r.height*90*k;d={x:e.clientX,y:e.clientY};
+    if(PAD.lock!=='t'){PAD.acc.p+=dx;PAD.tot.p+=dx;}if(PAD.lock!=='p'){PAD.acc.t+=dy;PAD.tot.t+=dy;}
+    const px=Math.max(4,Math.min(96,50+PAD.tot.p/180*100)),py=Math.max(4,Math.min(96,50-PAD.tot.t/90*100));
+    document.querySelectorAll('.pdot').forEach(x=>{x.style.left=px+'%';x.style.top=py+'%';});
+    if(!PAD.timer)PAD.timer=setTimeout(padFlush,70);});
+  const end=()=>{if(!d)return;d=null;dot.style.transition='left .25s,top .25s';};
+  pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
+  const side=el('div','display:flex;flex-direction:column;gap:6px;width:'+(big?'110':'130')+'px;flex:none',parent);
+  const btn=(t,f)=>key(side,t,'flex:1;min-height:0;font-size:13px;white-space:normal;line-height:1.1',f);
+  const paint=()=>{[[bF,PAD.fine],[bP,PAD.lock==='p'],[bT,PAD.lock==='t']].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});};
+  const bF=btn('Fine',()=>{PAD.fine=!PAD.fine;padPaintAll();});
+  const bP=btn('Tylko Pan',()=>{PAD.lock=PAD.lock==='p'?'':'p';padPaintAll();});
+  const bT=btn('Tylko Tilt',()=>{PAD.lock=PAD.lock==='t'?'':'t';padPaintAll();});
+  btn('Środek<br><span class="sub">Pan 0 · Tilt 0</span>',()=>{cmdSend('Attribute "Pan" At 0 ; Attribute "Tilt" At 0');PAD.tot={p:0,t:0};PAD.acc={p:0,t:0};
+    document.querySelectorAll('.pdot').forEach(x=>{x.style.left='50%';x.style.top='50%';});padReadout();});
+  PAD.dot.push(paint);
+  return {top,side};
+}
+function padPaintAll(){PAD.dot.forEach(f=>f());}
+const padTab=makePad(cPadView,false);
+key(padTab.top,'Pad only','height:34px;width:110px;flex:none;background:#5e5ce6;color:#fff',()=>openPadOnly());
+// Pad only: the pad over the whole screen, with Prev/Next to step through the selection
+const padOnly=el('div','position:absolute;inset:0;background:#111113;display:none;z-index:12;padding:12px;gap:10px;box-sizing:border-box',stage);
+const padOnlyP=makePad(padOnly,true);
+key(padOnlyP.top,'Prev','height:34px;width:80px;flex:none',()=>cmdSend('Previous'));
+key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>cmdSend('Next'));
+key(padOnlyP.top,'Zamknij pad','height:34px;width:120px;flex:none;background:#ffc71a;color:#1a1400',()=>{padOnly.style.display='none';});
+function openPadOnly(){closeCalc();padOnly.style.display='flex';padReadout();padPaintAll();}
+function isPosAttr(a){return !!a&&/^(Pan|Tilt)$/i.test(a.name);}
+function renderCalcView(){const a=calcAttr(),pos=isPosAttr(a);
+  cTabCalc.style.display=cTabPad.style.display=pos?'':'none';
+  const pad=pos&&calcView==='pad';
+  cPadView.style.display=pad?'flex':'none';
+  [[cTabCalc,!pad],[cTabPad,pad]].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});
+  if(pad){PAD.tot={p:0,t:0};document.querySelectorAll('.pdot').forEach(x=>{x.style.left='50%';x.style.top='50%';});padReadout();padPaintAll();}}
 const cPad=el('div','width:330px;flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:5px',cMain);
 const cSide=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',cMain);
 const cTabs=el('div','display:flex;gap:4px;height:34px;flex:none',cSide);
@@ -1387,9 +1446,9 @@ function renderCalc(){
   el('div','width:50px;text-align:center;color:#a1a1a6;align-self:center',cNav,(calcPage+1)+'/'+pages).className='mono';
   key(cNav,'▶','height:30px;flex:1',()=>{if(calcPage<pages-1){calcPage++;renderCalc();}});
 }
-function openCalc(i){calcIdx=i;calcTxt='';calcMode='val';calcPage=0;calcTab='sets';calcShow();calc.style.display='flex';renderCalc();}
+function openCalc(i){calcIdx=i;calcTxt='';calcMode='val';calcPage=0;calcTab='sets';calcShow();calc.style.display='flex';renderCalc();renderCalcView();}
 function closeCalc(){calc.style.display='none';calcIdx=-1;}
-function stepCalc(d){let n=calcIdx;for(let k=0;k<5;k++){n=(n+d+5)%5;if(encSlot[n])break;}calcIdx=n;calcTxt='';calcPage=0;calcShow();renderCalc();}
+function stepCalc(d){let n=calcIdx;for(let k=0;k<5;k++){n=(n+d+5)%5;if(encSlot[n])break;}calcIdx=n;calcTxt='';calcPage=0;calcShow();renderCalc();renderCalcView();}
 // ===== connection settings (iPad app only) =====
 function openSettings(){
   const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20',stage);
