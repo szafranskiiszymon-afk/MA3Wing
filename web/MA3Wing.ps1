@@ -138,6 +138,7 @@ if ($oscEps.Count -eq 0) {
     Write-Host "  UWAGA: nic nie nasluchuje na UDP $OscPort." -ForegroundColor Yellow
     Write-Host "  onPC nie odbiera OSC na tym porcie: sprawdz w onPC Menu > In & Out > OSC:" -ForegroundColor Yellow
     Write-Host "  'Enable Input' wlaczone, linia z Port $OscPort i Receive = Yes." -ForegroundColor Yellow
+    Write-Host "  Sprawdz tez, czy onPC jest w sesji - poza sesja onPC nie odbiera OSC." -ForegroundColor Yellow
 } else {
     $specific = @($oscEps | Where-Object { $_.LocalAddress -notin @('0.0.0.0', '::', '127.0.0.1', '::1') } | Select-Object -First 1)
     if ($specific.Count -gt 0 -and $ConsoleIP -eq '127.0.0.1') {
@@ -486,7 +487,7 @@ function Test-OscInput {
         if ($ok) { Write-Host "  onPC znowu odbiera OSC na UDP $OscPort - wysylam normalnie." -ForegroundColor Green }
         else {
             Write-Host "  UWAGA: onPC przestal odbierac OSC (UDP $OscPort). Komendy i fadery ida teraz przez wtyczke." -ForegroundColor Yellow
-            Write-Host "  Wlacz w onPC: Menu > In & Out > OSC > Enable Input (ustawienie jest zapisane w show)." -ForegroundColor Yellow
+            Write-Host "  Sprawdz w onPC: czy jest w sesji (Session), i Menu > In & Out > OSC > Enable Input (zapisane w show)." -ForegroundColor Yellow
         }
         Send-ToClients ("fb`tOSCIN`t" + $(if ($ok) { '1' } else { '0' }))
     }
