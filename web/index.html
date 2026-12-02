@@ -80,6 +80,8 @@ function cmdSend(c){tx('/cmd','s',c);}
 
 const swallowed=new Set();
 function keyMsg(n,d){
+  if(d&&/^Edit$/i.test(S.cmd.trim())&&typeof openExecWin==='function'){   // Edit + executor -> executor window (functions + cue list)
+    swallowed.add(n);S.cmd='';showCmd();openExecWin(n);return;}
   if(d&&S.cmd.trim()){                        // e.g. "Store " waiting -> "Store Exec 201"
     swallowed.add(n);completeWith('Exec '+n);return;
   }
@@ -121,6 +123,7 @@ function feedback(line){
   if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},120);return;}
   if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
+  if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
@@ -1453,6 +1456,77 @@ function renderCalc(){
 function openCalc(i){calcIdx=i;calcTxt='';calcMode='val';calcPage=0;calcTab='sets';calcShow();calc.style.display='flex';renderCalc();renderCalcView();}
 function closeCalc(){calc.style.display='none';calcIdx=-1;}
 function stepCalc(d){let n=calcIdx;for(let k=0;k<5;k++){n=(n+d+5)%5;if(encSlot[n])break;}calcIdx=n;calcTxt='';calcPage=0;calcShow();renderCalc();renderCalcView();}
+
+// ===== Executor window (Edit + executor): key / fader functions like MA + the sequence's cue list =====
+const XW={n:0,info:null,cues:[],cueN:0,cur:'',sel:null,timer:null,edit:null};
+const KEYFN=['Go+','Go-','Toggle','Flash','Temp','Swap','Select','On','Off','Pause','Top','Goto','Learn','Rate1','Speed1','Black','Fix','Kill','DoubleSpeed','HalfSpeed','Empty'];
+const FADERFN=['Master','Temp','XFade','XFadeA','XFadeB','Rate','Speed','Time','Empty'];
+let xwSeq=0;
+function sendSeqReq(n){if(!wsOk)return;xwSeq++;try{ws.send('!seq\t-\t'+xwSeq+'|'+n);}catch(e){}}
+function execFeedback(k,v){
+  if(k==='EXI'){const q=v.split('|');XW.info={n:+q[0],name:q[1]||'',otype:q[2]||'',ono:q[3]||'',oname:q[4]||'',key:q[5]||'',fader:q[6]||'',enc:q[7]||''};}
+  else if(k==='CUEN')XW.cueN=+v||0;
+  else if(k==='CUECUR')XW.cur=v;
+  else{const i=+k.slice(3)-1,q=v.split('|');XW.cues[i]={no:q[0],name:q[1]||'',fade:q[2]||'',delay:q[3]||'',trig:q[4]||'',trigT:q[5]||''};}
+  clearTimeout(XW.timer);XW.timer=setTimeout(()=>{if(xWrap.style.display!=='none')renderExecWin();},80);
+}
+const xWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9',stage);
+xWrap.addEventListener('pointerdown',e=>{if(e.target===xWrap){e.preventDefault();closeExecWin();}});
+const xBox=el('div','width:900px;height:620px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;box-shadow:0 10px 40px #000;display:flex;flex-direction:column;overflow:hidden',xWrap);xBox.classList.add('mabody');
+function openExecWin(n){XW.n=n;XW.info=null;XW.sel=null;XW.edit=null;sendSeqReq(n);xWrap.style.display='flex';renderExecWin();}
+function closeExecWin(){xWrap.style.display='none';sendSeqReq(0);}
+function seqRef(){const i=XW.info;return i&&i.otype==='Sequence'&&i.ono?'Sequence '+i.ono:null;}
+function renderExecWin(){
+  const i=XW.info&&XW.info.n===XW.n?XW.info:null,ex='Page '+S.page+'.'+XW.n;
+  xBox.innerHTML='';
+  const t=el('div','height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:#24242a',xBox);t.classList.add('matitle');
+  el('div','flex:1;font:600 15px -apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',t,
+    'Exec <b style="color:#ffc71a">'+XW.n+'</b> '+(i?esc(i.oname||i.name)+' <span style="color:#8e8e93;font-weight:400">· '+esc(i.otype+' '+i.ono)+'</span>':'<span style="color:#8e8e93;font-weight:400">czekam na dane z MA… (wtyczka v35)</span>'));
+  key(t,'✕','height:34px;width:44px;flex:none;background:#a32a26;color:#fff',()=>closeExecWin());
+  const body=el('div','flex:1;min-height:0;display:flex;gap:10px;padding:10px',xBox);
+  // left: functions
+  const L=el('div','width:300px;flex:none;display:flex;flex-direction:column;gap:6px;overflow-y:auto',body);
+  const sect=(title,list,cur,prop)=>{el('div','font:600 11px -apple-system,sans-serif;color:#8e8e93;text-transform:uppercase;letter-spacing:.5px;margin-top:2px',L,title+(cur?' – <span style="color:#ffc71a">'+esc(cur)+'</span>':''));
+    const g=el('div','display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px',L);
+    list.forEach(fn=>{const on=cur===fn;key(g,fn,'height:34px;font-size:12px'+(on?';background:#ffc71a;color:#1a1400':''),
+      ()=>{cmdSend('Set '+ex+' Property "'+prop+'" "'+fn+'"');if(XW.info)XW.info[prop==='KeyPress'?'key':'fader']=fn;renderExecWin();});});};
+  sect('Przycisk',KEYFN,i&&i.key,'KeyPress');
+  if(XW.n>=200)sect('Fader',FADERFN,i&&i.fader,'Fader');
+  // right: cue list
+  const R=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',body);
+  const sq=seqRef();
+  if(!sq){el('div','flex:1;display:flex;align-items:center;justify-content:center;color:#8e8e93;font:14px -apple-system,sans-serif;text-align:center',R,
+    i?'Na tym egzekutorze nie ma sekwencji ('+esc(i.otype||'pusty')+').<br>Funkcje przycisków możesz zmienić po lewej.':'');return;}
+  const hdr=el('div','display:grid;grid-template-columns:60px 1fr 64px 64px 70px;font:11px -apple-system,sans-serif;color:#8e8e93;padding:0 8px',R);
+  ['Cue','Nazwa','Fade','Delay','Trig'].forEach(h=>el('div','',hdr,h));
+  const list=el('div','flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px',R);
+  const cues=XW.cues.slice(0,XW.cueN).filter(Boolean);const ci=cues.findIndex(c=>c.no===XW.cur);
+  cues.forEach((c,k)=>{const cur=k===ci,nxt=k===ci+1,sel=XW.sel===c.no;
+    const r=el('div','display:grid;grid-template-columns:60px 1fr 64px 64px 70px;align-items:center;padding:0 8px;height:34px;flex:none;border-radius:6px;font:13px -apple-system,sans-serif;'+
+      (cur?'background:#2f7d32;color:#fff;':'background:#222226;')+(nxt?'box-shadow:inset 3px 0 0 #2f7d32;':'')+(sel?'outline:2px solid #ffc71a;outline-offset:-2px;':''),list);
+    r.innerHTML='<span style="color:'+(cur?'#d8f5d8':'#8e8e93')+'">'+esc(c.no)+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(c.name||'')+(cur?' ▶':'')+'</span><span>'+esc(c.fade)+'</span><span>'+esc(c.delay)+'</span><span style="color:#8e8e93">'+esc(c.trig||'Go')+'</span>';
+    r.addEventListener('click',()=>{XW.sel=sel?null:c.no;XW.edit=null;renderExecWin();});});
+  if(!cues.length)el('div','color:#8e8e93;font:13px -apple-system,sans-serif;padding:10px',list,'Sekwencja nie ma jeszcze cue.');
+  const selC=cues.find(c=>c.no===XW.sel);
+  const act=el('div','display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;flex:none',R);
+  const need=f=>()=>{if(!selC){osc('Najpierw stuknij cue na liście');return;}f(selC);};
+  key(act,'Goto','height:40px',need(c=>cmdSend('Goto '+sq+' Cue '+c.no)));
+  key(act,'Czasy','height:40px',need(c=>{XW.edit={no:c.no,f:c.fade,d:c.delay};renderExecWin();}));
+  key(act,'Update','height:40px;color:#ff6b62',need(c=>cmdSend('Update '+sq+' Cue '+c.no+' /Merge')));
+  key(act,'Store cue','height:40px;color:#ff6b62',()=>{const no=selC?selC.no:null;if(no)cmdSend('Store '+sq+' Cue '+no+storeSfx('Store'));else cmdSend('Store '+sq+storeSfx('Store'));});
+  if(XW.edit){const ed=el('div','display:flex;gap:6px;align-items:center;flex:none;font:13px -apple-system,sans-serif',R);
+    el('span','color:#8e8e93',ed,'Cue '+esc(XW.edit.no)+':');
+    const inp=(lab,v)=>{el('span','',ed,lab);const x=document.createElement('input');x.value=v||'0';x.inputMode='decimal';x.style.cssText='width:70px;height:34px;background:#000;color:#ffc71a;border:1px solid #3a3a3f;border-radius:6px;padding:0 8px;font:15px ui-monospace,Menlo,monospace';ed.appendChild(x);return x;};
+    const fI=inp('Fade',XW.edit.f),dI=inp('Delay',XW.edit.d);
+    key(ed,'Zapisz czasy','height:34px;width:130px;flex:none;background:#2f7d32;color:#fff',()=>{const no=XW.edit.no,f=parseFloat(fI.value),d=parseFloat(dI.value);
+      if(!isNaN(f))cmdSend('Set '+sq+' Cue '+no+' Part 0 Property "CueInFade" '+f);
+      if(!isNaN(d))cmdSend('Set '+sq+' Cue '+no+' Part 0 Property "CueInDelay" '+d);XW.edit=null;renderExecWin();});
+    key(ed,'Anuluj','height:34px;width:90px;flex:none',()=>{XW.edit=null;renderExecWin();});}
+  const go=el('div','display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:5px;flex:none',R);
+  key(go,'Go-','height:48px',()=>cmdSend('Go- '+sq));
+  key(go,'Pause','height:48px;color:#ffc71a',()=>cmdSend('Pause '+sq));
+  key(go,'Go+','height:48px;background:#2f7d32;color:#fff',()=>cmdSend('Go+ '+sq));
+}
 // ===== connection settings (iPad app only) =====
 function openSettings(){
   const w=el('div','position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20',stage);

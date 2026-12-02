@@ -106,9 +106,9 @@ struct WebContainer: UIViewRepresentable {
             for line in body.split(separator: "\n") {
                 var p = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
                 guard p.count == 3 else { continue }
-                if p[0] == "!cmdline" || p[0] == "!esc" || p[0] == "!enc" || p[0] == "!encfn" {      // command-line mirror / Esc -> MA user variable read by the plugin
+                if p[0] == "!cmdline" || p[0] == "!esc" || p[0] == "!enc" || p[0] == "!encfn" || p[0] == "!seq" {      // command-line mirror / Esc -> MA user variable read by the plugin
                     let v = p[2].replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: ";", with: "%3B")
-                    p = ["/cmd", "s", "SetUserVariable \"\(p[0] == "!esc" ? "MA3W_ESC" : (p[0] == "!enc" ? "MA3W_ENC" : (p[0] == "!encfn" ? "MA3W_ENCFN" : "MA3W_CL")))\" \"\(v)\""]
+                    p = ["/cmd", "s", "SetUserVariable \"\(p[0] == "!esc" ? "MA3W_ESC" : (p[0] == "!enc" ? "MA3W_ENC" : (p[0] == "!encfn" ? "MA3W_ENCFN" : (p[0] == "!seq" ? "MA3W_SEQ" : "MA3W_CL"))))\" \"\(v)\""]
                 } else if p[0].hasPrefix("!") { continue }    // keyboard emulation: only for the laptop bridge
                 let addr = config.prefix.isEmpty ? p[0] : "/" + config.prefix + p[0]
                 link.send(address: addr, type: p[1], value: p[2])

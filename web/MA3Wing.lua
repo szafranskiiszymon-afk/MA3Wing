@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v34): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v35): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,6 +807,59 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
+-- ===== okno egzekutora z iPada (v35): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
+local seqReq, SEQL, seqSig = 0, {}, ''
+local function fmtT(v)
+    local n = tonumber(v)
+    if n then return string.format('%g', n) end
+    return tostring(v or ''):gsub('[|;]', ' ')
+end
+local function seqBuild()
+    local L = {}
+    if seqReq <= 0 then return L, 'none' end
+    local ok, ex = pcall(GetExecutor, seqReq)
+    if not ok or ex == nil then L[#L + 1] = {'EXI', seqReq .. '|||||'}; return L, 'noexec' .. seqReq end
+    local obj = prop(ex, 'object')
+    local otype, ono, oname = '', '', ''
+    if obj ~= nil and type(obj) ~= 'string' then
+        otype = tostring(prop(obj, 'type') or ''); ono = tostring(prop(obj, 'no') or ''); oname = clean(prop(obj, 'name'))
+        if otype == '' then otype = tostring(obj):match('^(%a+)') or '' end
+    end
+    L[#L + 1] = {'EXI', table.concat({seqReq, clean(prop(ex, 'name')), otype, ono, oname,
+        clean(prop(ex, 'keypress')), clean(prop(ex, 'fader')), clean(prop(ex, 'encoder'))}, '|')}
+    local n = 0
+    if otype == 'Sequence' then
+        local cur = prop(obj, 'currentcue')
+        local curno = (cur ~= nil and type(cur) ~= 'string') and tonumber(prop(cur, 'no')) or nil
+        for _, c in ipairs(children(obj)) do
+            local no = tonumber(prop(c, 'no'))
+            if no and no > 0 then
+                local part = children(c)[1]
+                n = n + 1
+                L[#L + 1] = {'CUE' .. n, table.concat({string.format('%g', no / 1000), clean(prop(c, 'name')),
+                    fmtT(prop(part, 'cueinfade')), fmtT(prop(part, 'cueindelay')), clean(prop(c, 'trigtype') or ''), fmtT(prop(c, 'trigtime'))}, '|')}
+            end
+        end
+        L[#L + 1] = {'CUECUR', curno and string.format('%g', curno / 1000) or ''}
+    end
+    L[#L + 1] = {'CUEN', n}
+    local sg = {}
+    for _, kv in ipairs(L) do sg[#sg + 1] = kv[1] .. '=' .. kv[2] end
+    return L, table.concat(sg, ';')
+end
+local lastSeqT = nil
+local function seqFeed(t)
+    if t == nil or t == lastSeqT then return end
+    lastSeqT = t
+    local n = tonumber(t:match('(%d+)%s*$'))
+    seqReq = n or 0
+end
+local function seqTick()
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-seq.txt', 'r')
+    if f then local t = f:read('*a') or ''; f:close(); seqFeed(t) end
+end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
 local function userVar(n)
@@ -822,6 +875,8 @@ local function varTick()
         if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
         lastVarEsc = e
     end
+    local sv = userVar('MA3W_SEQ')
+    if sv ~= nil then seqFeed(pdec(sv)) end
     local fv = userVar('MA3W_ENCFN')
     if fv ~= nil then fnFeed(pdec(fv)) end
     local en = userVar('MA3W_ENC')
@@ -858,6 +913,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     end
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
+    for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
     if sel ~= nil then put('SEL', sel) end
@@ -937,9 +993,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v34), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v35), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v34), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v35), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -959,7 +1015,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick(); encTick(); fnTick() end
+        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
@@ -975,6 +1031,10 @@ local function run()
                     poolCounts['GRP'] or 0, poolCounts['PRE2.'] or 0, poolCounts['PRE6.'] or 0))
             end
             if psig ~= lastPoolSig then pools, poolKeys, lastPoolSig, changed = pl, pk, psig, true end
+        end
+        if tick % 3 == 0 then                       -- okno egzekutora na iPadzie: cue lista i funkcje
+            local okq, sl, ssig = pcall(seqBuild)
+            if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
