@@ -1503,27 +1503,31 @@ function renderExecWin(){
   const hdr=el('div','display:grid;grid-template-columns:60px 1fr 64px 64px 70px;font:11px -apple-system,sans-serif;color:#8e8e93;padding:0 8px',R);
   ['Cue','Nazwa','Fade','Delay','Trig'].forEach(h=>el('div','',hdr,h));
   const list=el('div','flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px',R);
-  const cues=XW.cues.slice(0,XW.cueN).filter(Boolean);const ci=cues.findIndex(c=>c.no===XW.cur);
-  cues.forEach((c,k)=>{const cur=k===ci,nxt=k===ci+1,sel=XW.sel===c.no;
+  const all=XW.cues.slice(0,XW.cueN).filter(Boolean);
+  const cues=all.filter(c=>c.no!=='Off').concat(all.filter(c=>c.no==='Off'));   // Off cue always at the end, like in MA
+  const ci=cues.findIndex(c=>c.no===XW.cur);
+  const cueRef=c=>c.no==='Off'?'Cue "OffCue"':'Cue '+c.no;
+  cues.forEach((c,k)=>{const cur=k===ci,nxt=k===ci+1&&c.no!=='Off',sel=XW.sel===c.no,off=c.no==='Off';
     const r=el('div','display:grid;grid-template-columns:60px 1fr 64px 64px 70px;align-items:center;padding:0 8px;height:34px;flex:none;border-radius:6px;font:13px -apple-system,sans-serif;'+
-      (cur?'background:#2f7d32;color:#fff;':'background:#222226;')+(nxt?'box-shadow:inset 3px 0 0 #2f7d32;':'')+(sel?'outline:2px solid #ffc71a;outline-offset:-2px;':''),list);
-    r.innerHTML='<span style="color:'+(cur?'#d8f5d8':'#8e8e93')+'">'+esc(c.no)+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(c.name||'')+(cur?' ▶':'')+'</span><span>'+esc(c.fade)+'</span><span>'+esc(c.delay)+'</span><span style="color:#8e8e93">'+esc(c.trig||'Go')+'</span>';
+      (cur?'background:#2f7d32;color:#fff;':off?'background:#2a2440;margin-top:6px;':'background:#222226;')+(nxt?'box-shadow:inset 3px 0 0 #2f7d32;':'')+(sel?'outline:2px solid #ffc71a;outline-offset:-2px;':''),list);
+    r.innerHTML='<span style="color:'+(cur?'#d8f5d8':off?'#b4b3ff':'#8e8e93')+'">'+(off?'Off':esc(c.no))+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(c.name||'')+(cur?' ▶':'')+'</span><span>'+esc(c.fade)+'</span><span>'+esc(c.delay)+'</span><span style="color:#8e8e93">'+esc(c.trig||'Go')+'</span>';
     r.addEventListener('click',()=>{XW.sel=sel?null:c.no;XW.edit=null;renderExecWin();});});
   if(!cues.length)el('div','color:#8e8e93;font:13px -apple-system,sans-serif;padding:10px',list,'Sekwencja nie ma jeszcze cue.');
   const selC=cues.find(c=>c.no===XW.sel);
   const act=el('div','display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;flex:none',R);
   const need=f=>()=>{if(!selC){osc('Najpierw stuknij cue na liście');return;}f(selC);};
-  key(act,'Goto','height:40px',need(c=>cmdSend('Goto '+sq+' Cue '+c.no)));
+  key(act,'Goto','height:40px',need(c=>cmdSend(c.no==='Off'?'Off '+sq:'Goto '+sq+' Cue '+c.no)));   // Off cue: turning the sequence off runs it
   key(act,'Czasy','height:40px',need(c=>{XW.edit={no:c.no,f:c.fade,d:c.delay};renderExecWin();}));
-  key(act,'Update','height:40px;color:#ff6b62',need(c=>cmdSend('Update '+sq+' Cue '+c.no+' /Merge')));
-  key(act,'Store cue','height:40px;color:#ff6b62',()=>{const no=selC?selC.no:null;if(no)cmdSend('Store '+sq+' Cue '+no+storeSfx('Store'));else cmdSend('Store '+sq+storeSfx('Store'));});
+  key(act,'Update','height:40px;color:#ff6b62',need(c=>cmdSend('Update '+sq+' '+cueRef(c)+' /Merge')));
+  key(act,'Store cue','height:40px;color:#ff6b62',()=>{const no=selC?selC.no:null;if(no)cmdSend('Store '+sq+' '+cueRef(selC)+storeSfx('Store'));else cmdSend('Store '+sq+storeSfx('Store'));});
   if(XW.edit){const ed=el('div','display:flex;gap:6px;align-items:center;flex:none;font:13px -apple-system,sans-serif',R);
     el('span','color:#8e8e93',ed,'Cue '+esc(XW.edit.no)+':');
     const inp=(lab,v)=>{el('span','',ed,lab);const x=document.createElement('input');x.value=v||'0';x.inputMode='decimal';x.style.cssText='width:70px;height:34px;background:#000;color:#ffc71a;border:1px solid #3a3a3f;border-radius:6px;padding:0 8px;font:15px ui-monospace,Menlo,monospace';ed.appendChild(x);return x;};
     const fI=inp('Fade',XW.edit.f),dI=inp('Delay',XW.edit.d);
     key(ed,'Zapisz czasy','height:34px;width:130px;flex:none;background:#2f7d32;color:#fff',()=>{const no=XW.edit.no,f=parseFloat(fI.value),d=parseFloat(dI.value);
-      if(!isNaN(f))cmdSend('Set '+sq+' Cue '+no+' Part 0 Property "CueInFade" '+f);
-      if(!isNaN(d))cmdSend('Set '+sq+' Cue '+no+' Part 0 Property "CueInDelay" '+d);XW.edit=null;renderExecWin();});
+      const cr=no==='Off'?'Cue "OffCue"':'Cue '+no;
+      if(!isNaN(f))cmdSend('Set '+sq+' '+cr+' Part 0 Property "CueInFade" '+f);
+      if(!isNaN(d))cmdSend('Set '+sq+' '+cr+' Part 0 Property "CueInDelay" '+d);XW.edit=null;renderExecWin();});
     key(ed,'Anuluj','height:34px;width:90px;flex:none',()=>{XW.edit=null;renderExecWin();});}
   const go=el('div','display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:5px;flex:none',R);
   key(go,'Go-','height:48px',()=>cmdSend('Go- '+sq));

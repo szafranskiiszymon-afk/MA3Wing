@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v37): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v38): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,9 +807,9 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v37): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v38): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
-local seqReq, SEQL, seqSig, seqNow = 0, {}, '', false
+local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
     local n = tonumber(v)
     if n then return string.format('%g', n) end
@@ -832,16 +832,27 @@ local function seqBuild()
     if otype == 'Sequence' then
         local cur = prop(obj, 'currentcue')
         local curno = (cur ~= nil and type(cur) ~= 'string') and tonumber(prop(cur, 'no')) or nil
+        local dump = {}
         for _, c in ipairs(children(obj)) do
             local no = tonumber(prop(c, 'no'))
-            if no and no > 0 then
+            local cname = tostring(prop(c, 'name') or '')
+            dump[#dump + 1] = tostring(prop(c, 'no')) .. ' | ' .. cname .. ' | ' .. tostring(prop(c, 'index'))
+            local isOff = cname:lower():find('offcue') ~= nil or cname:lower() == 'off cue'
+            if (no and no > 0) or isOff then
                 local part = children(c)[1]
                 n = n + 1
-                L[#L + 1] = {'CUE' .. n, table.concat({string.format('%g', no / 1000), clean(prop(c, 'name')),
+                L[#L + 1] = {'CUE' .. n, table.concat({isOff and 'Off' or string.format('%g', no / 1000), clean(prop(c, 'name')),
                     fmtT(prop(part, 'cueinfade')), fmtT(prop(part, 'cueindelay')), clean(prop(c, 'trigtype') or ''), fmtT(prop(c, 'trigtime'))}, '|')}
             end
         end
         L[#L + 1] = {'CUECUR', curno and string.format('%g', curno / 1000) or ''}
+        if seqDumped ~= seqReq then     -- jednorazowo: lista cue tej sekwencji do pliku (diagnostyka OffCue)
+            seqDumped = seqReq
+            pcall(function()
+                local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-seqdump.txt]], 'w')
+                if f then f:write('exec ', seqReq, ' ', tostring(obj), '\n', table.concat(dump, '\n'), '\n'); f:close() end
+            end)
+        end
     end
     L[#L + 1] = {'CUEN', n}
     local sg = {}
@@ -1013,9 +1024,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v37), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v38), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v37), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v38), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
