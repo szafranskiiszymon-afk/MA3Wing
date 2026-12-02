@@ -1340,18 +1340,19 @@ function makePad(parent,big){
   PAD.dot.push(paint);
   return {top,side};
 }
+function padReset(){if(PAD.timer){clearTimeout(PAD.timer);padFlush();}PAD.tot={p:0,t:0};PAD.acc={p:0,t:0};document.querySelectorAll('.pdot').forEach(x=>{x.style.left='50%';x.style.top='50%';});padReadout();}
 function padPaintAll(){PAD.dot.forEach(f=>f());}
 const padTab=makePad(cPadView,false);
-key(padTab.top,'Prev','height:34px;width:70px;flex:none',()=>cmdSend('Previous'));
-key(padTab.top,'Next','height:34px;width:70px;flex:none',()=>cmdSend('Next'));
-key(padTab.top,'Set','height:34px;width:70px;flex:none',()=>cmdSend('Set Selection Property "Active"'));
+key(padTab.top,'Prev','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Previous');});
+key(padTab.top,'Next','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Next');});
+key(padTab.top,'Set','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Set Selection Property "Active"');});
 key(padTab.top,'Pad only','height:34px;width:110px;flex:none;background:#5e5ce6;color:#fff',()=>openPadOnly());
 // Pad only: the pad over the whole screen, with Prev/Next to step through the selection
 const padOnly=el('div','position:absolute;inset:0;background:#111113;display:none;z-index:12;padding:12px;gap:10px;box-sizing:border-box',stage);
 const padOnlyP=makePad(padOnly,true);
-key(padOnlyP.top,'Prev','height:34px;width:80px;flex:none',()=>cmdSend('Previous'));
-key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>cmdSend('Next'));
-key(padOnlyP.top,'Set','height:34px;width:80px;flex:none',()=>cmdSend('Set Selection Property "Active"'));   // same as the wing's Set key: back to the whole selection after Prev/Next
+key(padOnlyP.top,'Prev','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Previous');});
+key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Next');});
+key(padOnlyP.top,'Set','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Set Selection Property "Active"');});   // same as the wing's Set key: back to the whole selection after Prev/Next
 key(padOnlyP.top,'Zamknij pad','height:34px;width:120px;flex:none;background:#ffc71a;color:#1a1400',()=>{padOnly.style.display='none';});
 function openPadOnly(){closeCalc();padOnly.style.display='flex';padReadout();padPaintAll();}
 function isPosAttr(a){return !!a&&/^(Pan|Tilt)$/i.test(a.name);}
