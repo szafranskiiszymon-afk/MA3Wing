@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v35): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v36): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,7 +807,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v35): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v36): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig = 0, {}, ''
 local function fmtT(v)
@@ -859,6 +859,25 @@ local function seqTick()
     local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-seq.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); seqFeed(t) end
+end
+-- awaryjna kolejka komend z mostu (gdy onPC nie odbiera OSC): "nr<TAB>komenda" w MA3Wing-cmdq.txt
+local cmdqLast = nil
+local function cmdqTick()
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-cmdq.txt', 'r')
+    if not f then return end
+    local t = f:read('*a') or ''
+    f:close()
+    local maxSeq = cmdqLast or -1
+    for line in t:gmatch('[^\r\n]+') do
+        local n, c = line:match('^(%d+)\t(.+)$')
+        n = tonumber(n)
+        if n and c then
+            if cmdqLast ~= nil and n > cmdqLast then pcall(Cmd, c) end
+            if n > maxSeq then maxSeq = n end
+        end
+    end
+    cmdqLast = maxSeq      -- przy starcie wtyczki: tylko zapamietaj, nie wykonuj starych
 end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
@@ -993,9 +1012,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v35), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v36), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v35), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v36), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1015,7 +1034,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick() end
+        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick(); cmdqTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end

@@ -123,6 +123,7 @@ function feedback(line){
   if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},120);return;}
   if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
+  if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – komendy i fadery idą przez wtyczkę (włącz OSC Input w show)':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}

@@ -442,6 +442,20 @@ function Invoke-Line([string]$line) {
         return
     }
     $addr = $parts[0]
+    # onPC przestal odbierac OSC (np. inny show bez wlaczonego wejscia OSC): komendy i fadery idą przez wtyczke
+    if (-not $IsConsole -and -not $script:oscOk) {
+        $mc = $null
+        if ($addr -eq '/cmd') { $mc = $parts[2] }
+        elseif ($addr -match '^/Page(\d+)/Fader(\d+)$') { $mc = 'FaderMaster Page ' + $Matches[1] + '.' + $Matches[2] + ' At ' + [math]::Round([double]$parts[2], 1) }
+        if ($mc) {
+            $script:cmdqSeq++
+            $script:cmdq.Add(("{0}`t{1}" -f $script:cmdqSeq, $mc)) | Out-Null
+            while ($script:cmdq.Count -gt 60) { $script:cmdq.RemoveAt(0) }
+            try { [IO.File]::WriteAllLines($script:CmdqFile, $script:cmdq, (New-Object Text.UTF8Encoding $false)) } catch {}
+            if (-not ($addr -like '*Fader*')) { Write-Host ("-> (przez wtyczke) {0}" -f $mc) -ForegroundColor DarkYellow }
+        } else { Write-Host ("  pominiete (OSC w onPC wylaczone): {0} {1}" -f $addr, $parts[2]) -ForegroundColor DarkGray }
+        return
+    }
     if ($Prefix) { $addr = '/' + $Prefix + $addr }
     try {
         $msg = New-OscMessage $addr $parts[1] $parts[2]
@@ -458,8 +472,28 @@ function Invoke-Line([string]$line) {
 $ctxTask = $listener.GetContextAsync()
 foreach ($u in $udpIns) { $u.Task = $u.Sock.ReceiveAsync() }
 
+$CmdqFile = Join-Path $env:TEMP 'MA3Wing-cmdq.txt'
+$cmdq = New-Object System.Collections.Generic.List[string]
+$cmdqSeq = [int]([DateTime]::Now.TimeOfDay.TotalSeconds * 10)
+$oscOk = $true
+$oscCheckAt = [DateTime]::MinValue
+function Test-OscInput {
+    if ($IsConsole) { return }
+    $eps = @(Get-NetUDPEndpoint -LocalPort $OscPort -ErrorAction SilentlyContinue)
+    $ok = $eps.Count -gt 0
+    if ($ok -ne $script:oscOk) {
+        $script:oscOk = $ok
+        if ($ok) { Write-Host "  onPC znowu odbiera OSC na UDP $OscPort - wysylam normalnie." -ForegroundColor Green }
+        else {
+            Write-Host "  UWAGA: onPC przestal odbierac OSC (UDP $OscPort). Komendy i fadery ida teraz przez wtyczke." -ForegroundColor Yellow
+            Write-Host "  Wlacz w onPC: Menu > In & Out > OSC > Enable Input (ustawienie jest zapisane w show)." -ForegroundColor Yellow
+        }
+        Send-ToClients ("fb`tOSCIN`t" + $(if ($ok) { '1' } else { '0' }))
+    }
+}
 try {
     while ($true) {
+        if (([DateTime]::Now - $script:oscCheckAt).TotalSeconds -ge 3) { $script:oscCheckAt = [DateTime]::Now; try { Test-OscInput } catch {} }
         Read-StateFile
         Save-Cache
         foreach ($c in @($clients)) {
