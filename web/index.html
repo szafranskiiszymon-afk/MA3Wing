@@ -1340,19 +1340,27 @@ function makePad(parent,big){
   PAD.dot.push(paint);
   return {top,side};
 }
-function padReset(){if(PAD.timer){clearTimeout(PAD.timer);padFlush();}PAD.tot={p:0,t:0};PAD.acc={p:0,t:0};document.querySelectorAll('.pdot').forEach(x=>{x.style.left='50%';x.style.top='50%';});padReadout();}
+// each step of Prev/Next keeps its own offset (dot position), Set = the whole selection again
+PAD.step=0;PAD.mem={};
+function padDotTo(){const px=Math.max(4,Math.min(96,50+PAD.tot.p/180*100)),py=Math.max(4,Math.min(96,50-PAD.tot.t/90*100));
+  document.querySelectorAll('.pdot').forEach(x=>{x.style.left=px+'%';x.style.top=py+'%';});padReadout();}
+function padReset(step){if(PAD.timer){clearTimeout(PAD.timer);padFlush();}
+  PAD.mem[PAD.step]={p:PAD.tot.p,t:PAD.tot.t};PAD.acc={p:0,t:0};
+  PAD.step=step==='all'?0:PAD.step+step;const m=step==='all'?null:PAD.mem[PAD.step];
+  PAD.tot=m?{p:m.p,t:m.t}:{p:0,t:0};padDotTo();}
+function padClearMem(){PAD.step=0;PAD.mem={};PAD.tot={p:0,t:0};PAD.acc={p:0,t:0};}
 function padPaintAll(){PAD.dot.forEach(f=>f());}
 const padTab=makePad(cPadView,false);
-key(padTab.top,'Prev','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Previous');});
-key(padTab.top,'Next','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Next');});
-key(padTab.top,'Set','height:34px;width:70px;flex:none',()=>{padReset();cmdSend('Set Selection Property "Active"');});
+key(padTab.top,'Prev','height:34px;width:70px;flex:none',()=>{padReset(-1);cmdSend('Previous');});
+key(padTab.top,'Next','height:34px;width:70px;flex:none',()=>{padReset(1);cmdSend('Next');});
+key(padTab.top,'Set','height:34px;width:70px;flex:none',()=>{padReset('all');PAD.mem={};cmdSend('Set Selection Property "Active"');});
 key(padTab.top,'Pad only','height:34px;width:110px;flex:none;background:#5e5ce6;color:#fff',()=>openPadOnly());
 // Pad only: the pad over the whole screen, with Prev/Next to step through the selection
 const padOnly=el('div','position:absolute;inset:0;background:#111113;display:none;z-index:12;padding:12px;gap:10px;box-sizing:border-box',stage);
 const padOnlyP=makePad(padOnly,true);
-key(padOnlyP.top,'Prev','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Previous');});
-key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Next');});
-key(padOnlyP.top,'Set','height:34px;width:80px;flex:none',()=>{padReset();cmdSend('Set Selection Property "Active"');});   // same as the wing's Set key: back to the whole selection after Prev/Next
+key(padOnlyP.top,'Prev','height:34px;width:80px;flex:none',()=>{padReset(-1);cmdSend('Previous');});
+key(padOnlyP.top,'Next','height:34px;width:80px;flex:none',()=>{padReset(1);cmdSend('Next');});
+key(padOnlyP.top,'Set','height:34px;width:80px;flex:none',()=>{padReset('all');PAD.mem={};cmdSend('Set Selection Property "Active"');});   // same as the wing's Set key: back to the whole selection after Prev/Next
 key(padOnlyP.top,'Zamknij pad','height:34px;width:120px;flex:none;background:#ffc71a;color:#1a1400',()=>{padOnly.style.display='none';});
 function openPadOnly(){closeCalc();padOnly.style.display='flex';padReadout();padPaintAll();}
 function isPosAttr(a){return !!a&&/^(Pan|Tilt)$/i.test(a.name);}
@@ -1361,7 +1369,7 @@ function renderCalcView(){const a=calcAttr(),pos=isPosAttr(a);
   const pad=pos&&calcView==='pad';
   cPadView.style.display=pad?'flex':'none';
   [[cTabCalc,!pad],[cTabPad,pad]].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});
-  if(pad){PAD.tot={p:0,t:0};document.querySelectorAll('.pdot').forEach(x=>{x.style.left='50%';x.style.top='50%';});padReadout();padPaintAll();}}
+  if(pad){padClearMem();padDotTo();padPaintAll();}}
 const cPad=el('div','width:330px;flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:5px',cMain);
 const cSide=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',cMain);
 const cTabs=el('div','display:flex;gap:4px;height:34px;flex:none',cSide);
