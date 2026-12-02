@@ -696,7 +696,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v36): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v37): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -807,9 +807,9 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v36): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v37): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
-local seqReq, SEQL, seqSig = 0, {}, ''
+local seqReq, SEQL, seqSig, seqNow = 0, {}, '', false
 local function fmtT(v)
     local n = tonumber(v)
     if n then return string.format('%g', n) end
@@ -854,6 +854,7 @@ local function seqFeed(t)
     lastSeqT = t
     local n = tonumber(t:match('(%d+)%s*$'))
     seqReq = n or 0
+    seqNow = true          -- zbuduj od razu, nie czekaj na kolejny cykl
 end
 local function seqTick()
     local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
@@ -1012,9 +1013,9 @@ local function run()
     if net then
         netLast = {}
         netSendRaw(enc('HELLO=1'))
-        say('start (v36), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v37), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v36), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v37), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1051,7 +1052,8 @@ local function run()
             end
             if psig ~= lastPoolSig then pools, poolKeys, lastPoolSig, changed = pl, pk, psig, true end
         end
-        if tick % 3 == 0 then                       -- okno egzekutora na iPadzie: cue lista i funkcje
+        if seqNow or (seqReq > 0 and tick % 5 == 0) then   -- okno egzekutora na iPadzie: od razu po otwarciu, potem co 0,5 s
+            seqNow = false
             local okq, sl, ssig = pcall(seqBuild)
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end

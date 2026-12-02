@@ -1474,7 +1474,9 @@ function execFeedback(k,v){
 const xWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9',stage);
 xWrap.addEventListener('pointerdown',e=>{if(e.target===xWrap){e.preventDefault();closeExecWin();}});
 const xBox=el('div','width:900px;height:620px;background:#1a1a1d;border:1px solid #3a3a3f;border-radius:14px;box-shadow:0 10px 40px #000;display:flex;flex-direction:column;overflow:hidden',xWrap);xBox.classList.add('mabody');
-function openExecWin(n){XW.n=n;XW.info=null;XW.sel=null;XW.edit=null;sendSeqReq(n);xWrap.style.display='flex';renderExecWin();}
+// XW.info / cues are NOT cleared on open: the bridge only sends changes, so when the same executor is opened
+// again its (unchanged) data does not come again - the stored copy is shown right away
+function openExecWin(n){XW.n=n;XW.sel=null;XW.edit=null;sendSeqReq(n);xWrap.style.display='flex';renderExecWin();}
 function closeExecWin(){xWrap.style.display='none';sendSeqReq(0);}
 function seqRef(){const i=XW.info;return i&&i.otype==='Sequence'&&i.ono?'Sequence '+i.ono:null;}
 function renderExecWin(){
