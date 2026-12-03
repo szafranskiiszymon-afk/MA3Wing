@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v45): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v46): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v45): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v46): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1083,6 +1083,8 @@ local function oscAuto(onpc)
         if sp then for _, v in ipairs({false, 'No', 'false', 0}) do pcall(function() mine:Set(sp, v) end); if not oscYes(oscGet(mine, sp)) then break end end end
     else
         chk(oscSet(mine, 'send', nil, true), 'Send')
+        -- v46: bez Send Command = Yes konsola odrzuca SendOSC ("SendOSC failed for OSCData")
+        chk(oscSet(mine, 'sendcommand', nil, true), 'Send Command')
     end
     -- 3) wlaczenie wejscia/wyjscia OSC i interfejs (loopback blokuje siec)
     chk(oscSet(base, 'enableinput', nil, true), 'Enable Input')
@@ -1187,7 +1189,7 @@ local function netSend(L)
     end
     for _, kv in ipairs(L) do
         local k, v = kv[1], kv[2]
-        if k:sub(1, 5) ~= '/Page' and k ~= 'CMDLINE' and netLast[k] ~= v then   -- fadery wysyla sama konsola (OSC Send)
+        if k ~= 'CMDLINE' and netLast[k] ~= v then   -- v46: fadery tez (konsola wysyla je w innym formacie niz /PageX/FaderY)
             netLast[k] = v
             local item = enc(k .. '=' .. v)
             if size + #item > 700 then flush() end
@@ -1232,9 +1234,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v45), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v46), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v45), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v46), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
