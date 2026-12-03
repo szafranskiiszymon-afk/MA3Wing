@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v47): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v48): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v47): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v48): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1234,12 +1234,13 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v47), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v48), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v47), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v48), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
+    local lastResync, resyncInit = nil, false
     local tick = 0
     local execs, lastExecSig = {}, nil
     local cmd, lastCmd = nil, nil
@@ -1289,6 +1290,19 @@ local function run()
                 local v = math.floor(faderValue(n) + 0.5)
                 vals[n] = v
                 if last[n] ~= v then changed = true end
+            end
+        end
+        if net and tick % 5 == 4 then               -- v48: most prosi o ponowne wyslanie (restart mostu: A=wszystko, nowy iPad: F=fadery)
+            local rv = userVar('MA3W_RESYNC')
+            if not resyncInit then resyncInit, lastResync = true, rv
+            elseif rv ~= lastResync then
+                if rv then
+                    if rv:sub(1, 1) == 'F' then
+                        for k in pairs(netLast) do if k:sub(1, 5) == '/Page' then netLast[k] = nil end end
+                    else netLast = {} end
+                    changed = true
+                end
+                lastResync = rv
             end
         end
         if changed then

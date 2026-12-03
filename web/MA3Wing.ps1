@@ -334,6 +334,7 @@ $stateStamp = [DateTime]::MinValue
 $stateSeen = $false
 $lastStateLog = [DateTime]::MinValue
 function Read-StateFile {
+    if ($IsConsole) { return }   # konsola: dane ida siecia; stary plik po onPC wstawialby nieaktualne pozycje faderow
     if (-not [IO.File]::Exists($script:StateFile)) { return }
     $t = [IO.File]::GetLastWriteTimeUtc($script:StateFile)
     if ($t -eq $script:stateStamp) { return }
@@ -445,10 +446,11 @@ function Invoke-Line([string]$line) {
         try { [IO.File]::WriteAllText($file, $parts[2], (New-Object Text.UTF8Encoding $false)) } catch {}
         return
     }
-    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline' -or $parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq')) {
+    if ($parts[0] -eq '!resync' -and -not $IsConsole) { return }
+    if ($IsConsole -and ($parts[0] -eq '!esc' -or $parts[0] -eq '!cmdline' -or $parts[0] -eq '!enc' -or $parts[0] -eq '!encfn' -or $parts[0] -eq '!seq' -or $parts[0] -eq '!resync')) {
         # konsola: wtyczka nie widzi plikow laptopa -> przekazujemy przez zmienna uzytkownika w MA
         $v = $parts[2] -replace '%', '%25' -replace '"', '%22' -replace ';', '%3B'
-        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } elseif ($parts[0] -eq '!enc') { 'MA3W_ENC' } elseif ($parts[0] -eq '!encfn') { 'MA3W_ENCFN' } elseif ($parts[0] -eq '!seq') { 'MA3W_SEQ' } else { 'MA3W_CL' }
+        $var = if ($parts[0] -eq '!esc') { 'MA3W_ESC' } elseif ($parts[0] -eq '!enc') { 'MA3W_ENC' } elseif ($parts[0] -eq '!encfn') { 'MA3W_ENCFN' } elseif ($parts[0] -eq '!seq') { 'MA3W_SEQ' } elseif ($parts[0] -eq '!resync') { 'MA3W_RESYNC' } else { 'MA3W_CL' }
         $parts = @('/cmd', 's', ('SetUserVariable "' + $var + '" "' + $v + '"'))
     }
     elseif ($parts[0] -eq '!esc') {          # klawisz Esc z iPada -> wtyczka naciska Esc w MA (zamyka okna)
@@ -487,6 +489,7 @@ function Invoke-Line([string]$line) {
     Write-Host ("-> {0} {1}" -f $addr, $parts[2])
 }
 
+if ($IsConsole) { Invoke-Line ("!resync`t-`tA" + [DateTime]::Now.Ticks) }   # konsola: popros wtyczke o wszystkie dane od nowa
 $ctxTask = $listener.GetContextAsync()
 foreach ($u in $udpIns) { $u.Task = $u.Sock.ReceiveAsync() }
 
@@ -542,6 +545,7 @@ try {
                     $c.Task = $c.Ws.ReceiveAsync($seg, $cancel)
                     [void]$clients.Add($c)
                     Write-Host "Polaczono: $($c.Who)" -ForegroundColor Green
+                    if ($IsConsole) { Invoke-Line ("!resync`t-`tF" + [DateTime]::Now.Ticks) }   # konsola: wtyczka odesle aktualne fadery
                     if ($fbCache.Count -gt 0) {
                         $all = (@($fbCache.Keys) | ForEach-Object { "fb`t{0}`t{1}" -f $_, $fbCache[$_] }) -join "`n"
                         Send-Client $c $all
