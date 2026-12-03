@@ -489,6 +489,12 @@ function Invoke-Line([string]$line) {
     Write-Host ("-> {0} {1}" -f $addr, $parts[2])
 }
 
+# --- laptop nie zasypia i nie gasi ekranu, dopoki most dziala (po zamknieciu okna wraca normalne zachowanie) ---
+try {
+    Add-Type -Namespace MA3Wing -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+    [void][MA3Wing.Power]::SetThreadExecutionState([uint32]'0x80000003')   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+    Write-Host "  Laptop nie przejdzie w uspienie ani wygaszacz, dopoki to okno jest otwarte." -ForegroundColor DarkGray
+} catch { Write-Host "  Nie udalo sie zablokowac usypiania: $($_.Exception.Message)" -ForegroundColor Yellow }
 if ($IsConsole) { Invoke-Line ("!resync`t-`tA" + [DateTime]::Now.Ticks) }   # konsola: popros wtyczke o wszystkie dane od nowa
 $ctxTask = $listener.GetContextAsync()
 foreach ($u in $udpIns) { $u.Task = $u.Sock.ReceiveAsync() }
