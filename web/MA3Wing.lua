@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v42): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v43): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v42): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v43): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1107,15 +1107,27 @@ local function oscAuto(onpc)
                     if d < 4 then for _, c in ipairs(oscKids(h)) do q[#q + 1] = {c, d + 1} end end
                 end
             end
+            local ifOk = false
             if found then
-                pcall(function() base:Set(ifP, found) end)
-                if not tostring(oscGet(base, ifP)):lower():find(wantIf:lower(), 1, true) then
-                    local oka, ad = pcall(function() return found:ToAddr() end)
-                    if oka and ad then pcall(function() base:Set(ifP, ad) end) end
+                -- MA trzyma tu adres obiektu z Root.Interfaces (np. "3.1"); '0.0' = brak
+                local before = tostring(oscGet(base, ifP))
+                local oka, ad = pcall(function() return found:ToAddr() end)
+                ad = oka and ad and tostring(ad) or ''
+                local rel = ad:gsub('^%a+%s+', '')
+                local cands = {found, rel, ad}
+                local okI, ix = pcall(function() return found:Index() end)
+                if okI and ix then cands[#cands + 1] = tonumber(ix); cands[#cands + 1] = '3.' .. tostring(ix) end
+                for _, c in ipairs(cands) do
+                    if c ~= nil and c ~= '' then
+                        pcall(function() base:Set(ifP, c) end)
+                        local now = tostring(oscGet(base, ifP))
+                        if now ~= before and now ~= '0.0' and now ~= '' and now ~= 'nil' then ifOk = true; break end
+                    end
                 end
-                ifNow = tostring(oscGet(base, ifP))
+                local okn, fnm = pcall(function() return found.name end)
+                ifNow = tostring(oscGet(base, ifP)) .. ' (' .. tostring(okn and fnm or '?') .. ')'
             end
-            if not ifNow:lower():find(wantIf:lower(), 1, true) then
+            if not ifOk then
                 bad[#bad + 1] = 'Interface (' .. wantIf .. ')'
                 -- zapis diagnostyki (tylko gdy da sie pisac pliki, np. onPC)
                 pcall(function()
@@ -1216,9 +1228,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v42), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v43), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v42), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v43), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
