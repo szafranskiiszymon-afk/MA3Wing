@@ -18,14 +18,31 @@ $SettingsFile = Join-Path $PSScriptRoot 'MA3Wing-ustawienia.txt'
 if (-not (Test-Path $SettingsFile)) {
     @('# MA3 Wing - ustawienia',
       '# KONSOLA: 127.0.0.1 = grandMA3 onPC na tym laptopie; dla konsoli wpisz jej adres IP, np. 192.168.1.10',
-      'KONSOLA=127.0.0.1',
+      '# auto = onPC gdy dziala na tym laptopie, inaczej konsola z KONSOLA_SIEC',
+      'KONSOLA=auto',
       'PORT_OSC=8000',
+      'KONSOLA_SIEC=192.168.200.2',
+      'PORT_SIEC=9000',
       'PREFIX=gma3') | Set-Content -Path $SettingsFile -Encoding ASCII
 }
+$NetConsoleIP = '192.168.200.2'; $NetPort = 9000
 foreach ($l in (Get-Content $SettingsFile)) {
     if ($l -match '^\s*KONSOLA\s*=\s*(\S+)') { $ConsoleIP = $Matches[1] }
     elseif ($l -match '^\s*PORT_OSC\s*=\s*(\d+)') { $OscPort = [int]$Matches[1] }
     elseif ($l -match '^\s*PREFIX\s*=\s*(\S*)') { $Prefix = $Matches[1] }
+    elseif ($l -match '^\s*KONSOLA_SIEC\s*=\s*(\S+)') { $NetConsoleIP = $Matches[1] }
+    elseif ($l -match '^\s*PORT_SIEC\s*=\s*(\d+)') { $NetPort = [int]$Matches[1] }
+}
+# KONSOLA=auto: onPC uruchomiony na tym laptopie -> onPC (127.0.0.1, PORT_OSC), inaczej konsola (KONSOLA_SIEC, PORT_SIEC)
+if ($ConsoleIP -eq 'auto') {
+    if (Get-Process -Name 'app_gma3' -ErrorAction SilentlyContinue) {
+        $ConsoleIP = '127.0.0.1'
+        Write-Host "Tryb auto: widze onPC na tym laptopie -> pracuje z onPC (127.0.0.1:$OscPort)" -ForegroundColor Cyan
+    } else {
+        $ConsoleIP = $NetConsoleIP; $OscPort = $NetPort
+        Write-Host "Tryb auto: brak onPC na tym laptopie -> pracuje z KONSOLA ($ConsoleIP`:$OscPort)" -ForegroundColor Cyan
+        Write-Host "  (jesli chcesz onPC: uruchom najpierw onPC, potem ten most)" -ForegroundColor DarkGray
+    }
 }
 $IsConsole = ($ConsoleIP -ne '127.0.0.1' -and $ConsoleIP -ne 'localhost')
 $CacheFile = Join-Path $PSScriptRoot 'MA3Wing-show.txt'   # ostatnie dane show (nazwy, pule, layouty) - dla konsoli / bez wtyczki

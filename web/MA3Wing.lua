@@ -8,6 +8,7 @@ local ROWS = {200, 300, 400}
 -- Konsola grandMA3 (albo gdy nie da sie zapisac pliku): dane ida przez siec komenda SendOSC.
 local OSC_LINE  = 1       -- numer linii w Menu - In & Out - OSC, ktora wysyla (Send=Yes) do laptopa z mostem
 local FORCE_NET = false   -- true = zawsze przez siec, nawet na onPC (do testu)
+local ASK_MODE  = true    -- true = przy starcie okienko: Konsola / onPC
 local AUTO_OSC  = true    -- true = w trybie sieciowym wtyczka sama dodaje/ustawia linie OSC "MA3Wing" (In & Out - OSC)
 local LAPTOP_IP = '192.168.200.50'  -- adres laptopa z mostem, np. '192.168.200.50' (puste = broadcast albo IP juz wpisane w linii)
 local OSC_PORT  = 9000    -- port linii OSC (taki sam jak PORT_OSC w MA3Wing-ustawienia.txt)
@@ -700,7 +701,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v39): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v40): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -811,7 +812,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v39): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v40): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1039,7 +1040,7 @@ local function oscBase()
     end
     return nil
 end
-local function oscAuto()
+local function oscAuto(onpc)
     local base = oscBase()
     if not base then say('AUTO OSC: nie znalazlem ustawien OSC w show - ustaw linie recznie'); return end
     local lines = oscKids(base)
@@ -1052,6 +1053,7 @@ local function oscAuto()
         if not mine and pfP and ptP and tostring(oscGet(l, pfP)) == 'gma3' and tonumber(oscGet(l, ptP)) == OSC_PORT then mine, idx = l, i end
     end
     local created = false
+    if not mine and onpc then return end   -- onPC: nie tworzymy linii, tylko przywracamy nasza po konsoli
     if not mine then
         local ok, l = pcall(function() return base:Acquire() end)
         if not ok or not l then say('AUTO OSC: nie moge dodac linii (' .. tostring(l) .. ') - ustaw recznie'); return end
@@ -1067,11 +1069,17 @@ local function oscAuto()
     local ipP = oscProp(mine, 'destinationip')
     local curIp = ipP and tostring(oscGet(mine, ipP)) or ''
     local ip = LAPTOP_IP ~= '' and LAPTOP_IP or ((curIp ~= '' and not curIp:find('^127%.')) and curIp or '255.255.255.255')
+    if onpc then ip = '127.0.0.1' end
     chk(oscSet(mine, 'destinationip', ip), 'Destination IP')
     chk(oscSet(mine, 'mode', 'UDP'), 'Mode')
     chk(oscSet(mine, 'port', OSC_PORT), 'Port')
     chk(oscSet(mine, 'prefix', 'gma3'), 'Prefix')
-    chk(oscSet(mine, 'receive', nil, true), 'Receive')
+    if onpc then                           -- onPC: odbior idzie inna linia, port 9000 zostaje dla mostu
+        local rp = oscProp(mine, 'receive')
+        if rp then for _, v in ipairs({false, 'No', 'false', 0}) do pcall(function() mine:Set(rp, v) end); if not oscYes(oscGet(mine, rp)) then break end end end
+    else
+        chk(oscSet(mine, 'receive', nil, true), 'Receive')
+    end
     chk(oscSet(mine, 'receivecommand', nil, true), 'Receive Command')
     chk(oscSet(mine, 'send', nil, true), 'Send')
     -- 3) wlaczenie wejscia/wyjscia OSC i interfejs (loopback blokuje siec)
@@ -1079,10 +1087,11 @@ local function oscAuto()
     chk(oscSet(base, 'enableoutput', nil, true), 'Enable Output')
     local ifP = oscProp(base, 'interface')
     local ifNow = ifP and tostring(oscGet(base, ifP)) or ''
-    if OSC_IFACE ~= '' and ifP and not ifNow:lower():find(OSC_IFACE:lower(), 1, true) then
-        pcall(function() base:Set(ifP, OSC_IFACE) end)
+    local wantIf = onpc and 'loopback' or OSC_IFACE
+    if wantIf ~= '' and ifP and not ifNow:lower():find(wantIf:lower(), 1, true) then
+        pcall(function() base:Set(ifP, wantIf) end)
         ifNow = tostring(oscGet(base, ifP))
-        if not ifNow:lower():find(OSC_IFACE:lower(), 1, true) then bad[#bad + 1] = 'Interface (' .. OSC_IFACE .. ')' end
+        if not ifNow:lower():find(wantIf:lower(), 1, true) then bad[#bad + 1] = 'Interface (' .. wantIf .. ')' end
     end
     OSC_LINE = idx
     say(string.format('AUTO OSC: linia %d "MA3Wing" %s -> %s:%d prefix gma3, interfejs: %s', idx, created and 'dodana' or 'zaktualizowana', ip, OSC_PORT, ifNow ~= '' and ifNow or '?'))
@@ -1130,7 +1139,19 @@ local function run()
     MA3WingToken = token          -- kazde klikniecie przejmuje sterowanie; starsza petla sama sie konczy
 
     local file = stateFile()
-    local net = FORCE_NET
+    -- v40: wybor pracy - Konsola albo onPC (ustawia tryb i adres w linii OSC)
+    local mode = nil
+    if ASK_MODE then
+        local okm, r = pcall(MessageBox, {title = 'MA3 Wing', message = 'Z czego teraz korzystasz?',
+            commands = {{value = 1, name = 'Konsola'}, {value = 2, name = 'onPC'}, {value = 0, name = 'Anuluj'}}})
+        if okm and type(r) == 'table' then mode = tonumber(r.result) end
+        if mode == 0 then say('anulowano - wtyczka nie wystartowala'); return end
+    end
+    local net = FORCE_NET or mode == 1
+    if mode == 2 and AUTO_OSC then
+        local oka, ea = pcall(oscAuto, true)
+        if not oka then say('AUTO OSC (onPC): ' .. tostring(ea)) end
+    end
     if not net then
         local okw, errw = false, 'brak biblioteki io'
         if type(io) == 'table' and type(io.open) == 'function' then okw, errw = writeState(file, pageNumber(), {}) end
@@ -1138,11 +1159,11 @@ local function run()
     end
     if net then
         netLast = {}
-        if AUTO_OSC then local oka, ea = pcall(oscAuto); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
+        if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v39), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v40), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v39), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v40), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
