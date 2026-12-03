@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v43): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v44): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v43): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v44): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1072,7 +1072,8 @@ local function oscAuto(onpc)
     local ip = LAPTOP_IP ~= '' and LAPTOP_IP or ((curIp ~= '' and not curIp:find('^127%.')) and curIp or '255.255.255.255')
     if onpc then ip = '127.0.0.1' end
     chk(oscSet(mine, 'destinationip', ip), 'Destination IP')
-    chk(oscSet(mine, 'mode', 'UDP'), 'Mode')
+    do local okm = oscSet(mine, 'mode', 'UDP'); local mp = oscProp(mine, 'mode')
+       if not okm and mp and not tostring(oscGet(mine, mp)):lower():find('udp', 1, true) and tostring(oscGet(mine, mp)) ~= '0' then chk(false, 'Mode') end end
     chk(oscSet(mine, 'port', port), 'Port')
     chk(oscSet(mine, 'prefix', 'gma3'), 'Prefix')
     chk(oscSet(mine, 'receive', nil, true), 'Receive')
@@ -1111,17 +1112,19 @@ local function oscAuto(onpc)
             if found then
                 -- MA trzyma tu adres obiektu z Root.Interfaces (np. "3.1"); '0.0' = brak
                 local before = tostring(oscGet(base, ifP))
+                local okr0, ad0 = pcall(function() return found:ToAddr() end)
+                if okr0 and ad0 and before == tostring(ad0):gsub('^%a+%s+', '') then ifOk = true end   -- juz ustawiony
                 local oka, ad = pcall(function() return found:ToAddr() end)
                 ad = oka and ad and tostring(ad) or ''
                 local rel = ad:gsub('^%a+%s+', '')
                 local cands = {found, rel, ad}
                 local okI, ix = pcall(function() return found:Index() end)
                 if okI and ix then cands[#cands + 1] = tonumber(ix); cands[#cands + 1] = '3.' .. tostring(ix) end
-                for _, c in ipairs(cands) do
+                for _, c in ipairs(ifOk and {} or cands) do
                     if c ~= nil and c ~= '' then
                         pcall(function() base:Set(ifP, c) end)
                         local now = tostring(oscGet(base, ifP))
-                        if now ~= before and now ~= '0.0' and now ~= '' and now ~= 'nil' then ifOk = true; break end
+                        if (now ~= before or now == rel) and now ~= '0.0' and now ~= '' and now ~= 'nil' then ifOk = true; break end
                     end
                 end
                 local okn, fnm = pcall(function() return found.name end)
@@ -1228,9 +1231,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v43), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v44), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v43), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v44), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
