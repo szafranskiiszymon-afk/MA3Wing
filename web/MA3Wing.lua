@@ -9,7 +9,7 @@ local ROWS = {200, 300, 400}
 local OSC_LINE  = 1       -- numer linii w Menu - In & Out - OSC, ktora wysyla (Send=Yes) do laptopa z mostem
 local FORCE_NET = false   -- true = zawsze przez siec, nawet na onPC (do testu)
 local AUTO_OSC  = true    -- true = w trybie sieciowym wtyczka sama dodaje/ustawia linie OSC "MA3Wing" (In & Out - OSC)
-local LAPTOP_IP = ''      -- adres laptopa z mostem, np. '192.168.200.50' (puste = broadcast albo IP juz wpisane w linii)
+local LAPTOP_IP = '192.168.200.50'  -- adres laptopa z mostem, np. '192.168.200.50' (puste = broadcast albo IP juz wpisane w linii)
 local OSC_PORT  = 9000    -- port linii OSC (taki sam jak PORT_OSC w MA3Wing-ustawienia.txt)
 local OSC_IFACE = 'Con3'  -- interfejs sieciowy konsoli, do ktorego wpiety jest laptop ('' = nie zmieniaj)
 
