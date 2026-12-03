@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v44): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v45): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v44): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v45): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1169,7 +1169,8 @@ local function oscAuto(onpc)
 end
 -- ===== tryb sieciowy (konsola): tylko zmiany, paczkami przez SendOSC "/ma3wing,s,..." =====
 local netLast = {}
-local function enc(s) return (s:gsub('[%%,";\r\n\\]', function(c) return string.format('%%%02X', c:byte()) end)) end
+-- v45: MA czyta '=' (i inne znaki) w SendOSC jako skladnie komendy ("Illegal property") - kodujemy wszystko poza bezpiecznymi znakami
+local function enc(s) return (s:gsub('[^%w%.%-_/: ]', function(c) return string.format('%%%02X', c:byte()) end)) end
 local function netSendRaw(payload)
     local ok, r = pcall(Cmd, string.format('SendOSC %d "/ma3wing,s,%s"', OSC_LINE, payload))
     return ok
@@ -1231,9 +1232,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v44), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v45), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v44), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v45), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
