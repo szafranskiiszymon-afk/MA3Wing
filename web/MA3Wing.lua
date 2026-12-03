@@ -1092,7 +1092,60 @@ local function oscAuto(onpc)
     if wantIf ~= '' and ifP and not ifNow:lower():find(wantIf:lower(), 1, true) then
         pcall(function() base:Set(ifP, wantIf) end)
         ifNow = tostring(oscGet(base, ifP))
-        if not ifNow:lower():find(wantIf:lower(), 1, true) then bad[#bad + 1] = 'Interface (' .. wantIf .. ')' end
+        if not ifNow:lower():find(wantIf:lower(), 1, true) then
+            -- interfejs to zwykle odnosnik do obiektu: szukamy obiektu o tej nazwie i podajemy jego uchwyt / adres
+            local found = nil
+            local q, seen, n = {}, {}, 0
+            pcall(function() q[#q + 1] = {Root(), 0} end)
+            while #q > 0 and n < 6000 and not found do
+                local it = table.remove(q, 1); local h, d = it[1], it[2]; n = n + 1
+                if not seen[h] then
+                    seen[h] = true
+                    local okn, nm = pcall(function() return h.name end)
+                    local cls = oscClass(h)
+                    if okn and nm and tostring(nm):lower():find(wantIf:lower(), 1, true) and cls:lower():find('interface', 1, true) then found = h end
+                    if d < 4 then for _, c in ipairs(oscKids(h)) do q[#q + 1] = {c, d + 1} end end
+                end
+            end
+            if found then
+                pcall(function() base:Set(ifP, found) end)
+                if not tostring(oscGet(base, ifP)):lower():find(wantIf:lower(), 1, true) then
+                    local oka, ad = pcall(function() return found:ToAddr() end)
+                    if oka and ad then pcall(function() base:Set(ifP, ad) end) end
+                end
+                ifNow = tostring(oscGet(base, ifP))
+            end
+            if not ifNow:lower():find(wantIf:lower(), 1, true) then
+                bad[#bad + 1] = 'Interface (' .. wantIf .. ')'
+                -- zapis diagnostyki (tylko gdy da sie pisac pliki, np. onPC)
+                pcall(function()
+                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-oscdump.txt]], 'w')
+                    if not f then return end
+                    local okb, bad2 = pcall(function() return base:ToAddr() end)
+                    f:write('== OSC base ', tostring(okb and bad2 or ''), ' class ', oscClass(base), '\n')
+                    for _, nm in ipairs(oscPN(base)) do
+                        local okt, ty = pcall(function() return base:PropertyType(nm) end)
+                        f:write(nm, ' = ', tostring(oscGet(base, nm)), '  [', tostring(okt and ty or '?'), ']\n')
+                    end
+                    f:write('== obiekty z "interface"/"net" w klasie (glebokosc 4)\n')
+                    local q2, seen2, c2 = {{Root(), 0, 'Root'}}, {}, 0
+                    while #q2 > 0 and c2 < 6000 do
+                        local it = table.remove(q2, 1); local h, d, path = it[1], it[2], it[3]; c2 = c2 + 1
+                        if not seen2[h] then
+                            seen2[h] = true
+                            local cls = oscClass(h)
+                            local okn, nm = pcall(function() return h.name end)
+                            if d <= 2 or cls:lower():find('interface', 1, true) or cls:lower():find('net', 1, true) then
+                                local okad, ad = pcall(function() return h:ToAddr() end)
+                                f:write(string.rep('  ', d), tostring(okn and nm or '?'), '  {', cls, '}  ', tostring(okad and ad or ''), '\n')
+                            end
+                            if d < 4 then for _, c in ipairs(oscKids(h)) do q2[#q2 + 1] = {c, d + 1, path} end end
+                        end
+                    end
+                    f:close()
+                end)
+            end
+        end
     end
     OSC_LINE = idx
     say(string.format('AUTO OSC: linia %d "MA3Wing" %s -> %s:%d prefix gma3, interfejs: %s', idx, created and 'dodana' or 'zaktualizowana', ip, port, ifNow ~= '' and ifNow or '?'))
