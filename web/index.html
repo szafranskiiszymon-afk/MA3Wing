@@ -93,6 +93,14 @@ function keyMsg(n,d){
 const NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.ma);
 const CFG=window.MA3_CFG||{mode:'direct',ip:'',send:8000,recv:9000,prefix:'gma3',bridge:''};
 function linkName(){if(!NATIVE)return location.host;return CFG.mode==='bridge'?'laptop '+CFG.bridge:'MA '+(CFG.ip||'?')+':'+CFG.send;}
+// iPad: after Safari/app goes to background iOS kills the WebSocket silently (it may still look "open").
+// On return we always drop the old link and connect again; the bridge then resends the current state.
+let wsGen=0,hiddenAt=0;
+function reconnectNow(){wsGen++;const old=ws;ws=null;wsOk=false;
+  if(old){try{old.onopen=old.onclose=old.onerror=old.onmessage=null;old.close();}catch(e){}}
+  dotEl.style.background='#ff9f0a';hostEl.textContent='łączę ponownie…';connect();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();return;}reconnectNow();});
+window.addEventListener('pageshow',e=>{if(e.persisted)reconnectNow();});
 function connect(){
   let url;
   if(NATIVE){
@@ -102,11 +110,13 @@ function connect(){
     if(!/^https?:/.test(location.protocol)){hostEl.textContent='otwórz przez adres laptopa';return;}
     url='ws://'+location.host+'/ws';
   }
+  const gen=++wsGen;
   try{ws=new WebSocket(url);}catch(e){setTimeout(connect,2000);return;}
-  ws.onopen=()=>{wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();};
-  ws.onclose=()=>{wsOk=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(connect,1500);};
-  ws.onerror=()=>{try{ws.close()}catch(e){}};
-  ws.onmessage=e=>{String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
+  const me=ws;
+  ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();};
+  ws.onclose=()=>{if(gen!==wsGen)return;wsOk=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(()=>{if(gen===wsGen)connect();},1500);};
+  ws.onerror=()=>{try{me.close()}catch(e){}};
+  ws.onmessage=e=>{if(gen!==wsGen)return;String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
 }
 // feedback from onPC: "fb<TAB>/gma3/Page1/Fader201<TAB>65"
 let redrawPending=false;
