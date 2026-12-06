@@ -997,39 +997,29 @@ let VSEL='S';try{VSEL=localStorage.getItem('ma3wing.viewsel')||'S';}catch(e){}
 const vselK=key(layHead,'','height:34px;width:70px;flex:none;font-size:11px;background:#30d158;color:#04210d',()=>{
   VSEL={S:'A',A:'B',B:'C',C:'S'}[VSEL]||'S';try{localStorage.setItem('ma3wing.viewsel',VSEL)}catch(e){}layDD=false;renderViews();osc('Wybór widoku: wariant '+VSEL);});
 let layDD=false;
-// ---- variant A: your own groups of views (kept on this iPad)
-let VGRP={g:[],fold:{}},vgEdit=false;try{VGRP=Object.assign(VGRP,JSON.parse(localStorage.getItem('ma3wing.viewgroups')||'{}'));}catch(e){}
-function vgSave(){try{localStorage.setItem('ma3wing.viewgroups',JSON.stringify(VGRP));}catch(e){}}
-function vgOf(n){return VGRP.g.findIndex(g=>g.v.indexOf(n)>=0);}
-function vgMove(n,gi){VGRP.g.forEach(g=>{g.v=g.v.filter(x=>x!==n);});if(gi>=0)VGRP.g[gi].v.push(n);vgSave();renderViews();}
-function vgShift(n,d){const gi=vgOf(n);const arr=gi>=0?VGRP.g[gi].v:null;if(!arr)return;const i=arr.indexOf(n),j=i+d;if(j<0||j>=arr.length)return;arr[i]=arr[j];arr[j]=n;vgSave();renderViews();}
-function vgAsk(n,nm){const btns=VGRP.g.map((g,i)=>[g.name,()=>vgMove(n,i)]);
-  btns.push(['+ Nowa grupa',()=>askBox('Nazwa nowej grupy',{type:'text',value:''},[['Utwórz',v=>{v=String(v||'').trim();if(!v)return;VGRP.g.push({name:v,v:[]});vgMove(n,VGRP.g.length-1);}],['Anuluj',null]])]);
-  if(vgOf(n)>=0)btns.push(['Bez grupy',()=>vgMove(n,-1)]);btns.push(['Anuluj',null]);
-  askBox('Do której grupy dać „'+nm(n).replace(/<[^>]*>/g,'')+'”?',null,btns);}
-function vgHeadAsk(gi){const g=VGRP.g[gi];askBox('Grupa „'+g.name+'”',null,[
-  ['Zmień nazwę',()=>askBox('Nowa nazwa',{type:'text',value:g.name},[['Zapisz',v=>{v=String(v||'').trim();if(v){g.name=v;vgSave();renderViews();}}],['Anuluj',null]])],
-  ['▲ Wyżej',()=>{if(gi>0){VGRP.g.splice(gi-1,0,VGRP.g.splice(gi,1)[0]);vgSave();renderViews();}}],
-  ['▼ Niżej',()=>{if(gi<VGRP.g.length-1){VGRP.g.splice(gi+1,0,VGRP.g.splice(gi,1)[0]);vgSave();renderViews();}}],
-  ['Usuń grupę',()=>{VGRP.g.splice(gi,1);vgSave();renderViews();}],['Anuluj',null]]);}
+// ---- variant A: list of views; "Edytuj" chooses which views are on the list (like the group/preset panel)
+let VHIDE=[],vlEdit=false;try{VHIDE=JSON.parse(localStorage.getItem('ma3wing.viewhide')||'[]')||[];}catch(e){}
+function vhSave(){try{localStorage.setItem('ma3wing.viewhide',JSON.stringify(VHIDE));}catch(e){}}
+function vhToggle(n){const i=VHIDE.indexOf(n);if(i>=0)VHIDE.splice(i,1);else VHIDE.push(n);vhSave();renderViews();}
 function renderLayList(nm){
   const head=el('div','display:flex;align-items:center;gap:4px;flex:none;padding:0 2px',layListCol);
   el('div','flex:1;font:600 11px -apple-system,sans-serif;color:#8e8e93',head,'WIDOKI');
-  key(head,vgEdit?'Gotowe':'Układaj','height:26px;width:62px;flex:none;font-size:11px'+(vgEdit?';background:#ffc71a;color:#1a1400':''),()=>{vgEdit=!vgEdit;renderViews();});
-  if(vgEdit)el('div','font-size:10px;color:#8e8e93;padding:0 2px;flex:none;line-height:1.3',layListCol,'Stuknij widok → wybierz grupę. Stuknij nagłówek grupy → nazwa, kolejność, usuń.');
-  const valid=new Set(layList);VGRP.g.forEach(g=>{g.v=g.v.filter(x=>valid.has(x));});
-  const rest=layList.filter(n=>vgOf(n)<0);
-  const sections=VGRP.g.map((g,i)=>({name:g.name,v:g.v,gi:i})).concat(rest.length?[{name:VGRP.g.length?'Pozostałe':'',v:rest,gi:-1}]:[]);
-  sections.forEach(sec=>{
-    const fkey=sec.gi>=0?sec.name:'__rest',folded=!vgEdit&&VGRP.fold[fkey];
-    if(sec.name){const h=tapKey(layListCol,(folded?'▸ ':'▾ ')+esc(sec.name)+' <span class="sub" style="margin-left:5px">'+sec.v.length+'</span>','height:28px;flex:none;font-size:11px;text-align:left;padding:0 6px;background:#1e1e21;color:#ffc71a;justify-content:flex-start',()=>{
-      if(vgEdit&&sec.gi>=0){vgHeadAsk(sec.gi);return;}VGRP.fold[fkey]=!VGRP.fold[fkey];vgSave();renderViews();});h.style.display='flex';h.style.alignItems='center';}
-    if(folded)return;
-    sec.v.forEach(n=>{const on=n===curLay;
-      if(vgEdit){const r=el('div','display:flex;gap:3px;flex:none',layListCol);
-        tapKey(r,'<span class="nm" style="white-space:normal">'+nm(n)+'</span>','height:auto;min-height:36px;flex:1;min-width:0;font-size:11px;padding:3px 5px;text-align:left;border:1px dashed #5e5ce6',()=>vgAsk(n,nm));
-        if(sec.gi>=0){key(r,'▲','height:auto;width:22px;flex:none;font-size:10px;padding:0',()=>vgShift(n,-1));key(r,'▼','height:auto;width:22px;flex:none;font-size:10px;padding:0',()=>vgShift(n,1));}
-      } else tapKey(layListCol,'<span class="nm" style="white-space:normal">'+nm(n)+'</span>','height:auto;min-height:38px;flex:none;font-size:12px;padding:4px 6px;text-align:left'+(sec.name?';margin-left:6px':'')+(on?';background:#ffc71a;color:#1a1400':''),()=>selectLay(n));});});
+  key(head,'Edytuj','height:26px;width:58px;flex:none;font-size:11px'+(vlEdit?';background:#ffc71a;color:#1a1400':''),()=>{vlEdit=!vlEdit;vEdit=null;renderViews();});
+  const shown=layList.filter(n=>VHIDE.indexOf(n)<0);
+  if(!shown.length)el('div','color:#8e8e93;font-size:11px;padding:6px 2px',layListCol,'Brak widoków na liście – stuknij „Edytuj”.');
+  shown.forEach(n=>{const on=n===curLay;
+    tapKey(layListCol,'<span class="nm" style="white-space:normal">'+nm(n)+'</span>','height:auto;min-height:40px;flex:none;font-size:12px;padding:4px 6px;text-align:left'+(on?';background:#ffc71a;color:#1a1400':''),()=>{vlEdit=false;selectLay(n);});});
+  setTimeout(()=>{const i=shown.indexOf(curLay);if(i>3)layListCol.scrollTop=(i-3)*44;},0);
+}
+// edit mode: the canvas shows every view from MA, tap to put it on the list or take it off
+function renderLayListEditor(nm){
+  const box=el('div','position:absolute;inset:0;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px',layCanvas);
+  el('div','color:#8e8e93;font:500 12px -apple-system,sans-serif;flex:none',box,'Stuknij widok, żeby dodać go do listy albo usunąć (żółte = na liście). Zakończ przyciskiem „Edytuj”.');
+  const g=el('div','display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-content:start;overflow:hidden;flex:1',box);dragScroll(g,true);
+  layList.forEach(n=>{const on=VHIDE.indexOf(n)<0;
+    const b=tapKey(g,'','height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:3px'+(on?';background:#ffc71a;color:#1a1400':';opacity:.55'),()=>vhToggle(n));
+    const t=layThumb(n,80,34);t.style.background=on?'#1a1400':'#0e0e10';t.style.borderRadius='3px';b.appendChild(t);
+    el('span','font-size:11px;pointer-events:none;white-space:normal;line-height:1.1;text-align:center',b,nm(n));});
 }
 function selectLay(n){curLay=n;vGrpPage=vPrePage=0;vEdit=null;layDD=false;try{localStorage.setItem('ma3wing.curview',String(n))}catch(e){}renderViews();}
 function stepLay(d){if(!layList.length)return;const i=Math.max(0,layList.indexOf(curLay));selectLay(layList[(i+d+layList.length)%layList.length]);}
@@ -1152,7 +1142,7 @@ function resetLayZoom(){LAYZ[curLay]={z:1,x:0,y:0};applyLayZoom();}
   const pos=e=>{const r=layCanvas.getBoundingClientRect();return {x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale};};
   const inner=p=>{const Z=layZ();return {x:(p.x-Z.x)/Z.z,y:(p.y-Z.y)/Z.z};};
   const two=()=>{const v=[...P.values()];return {d:Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y)||1,m:{x:(v[0].x+v[1].x)/2,y:(v[0].y+v[1].y)/2}};};
-  layCanvas.addEventListener('pointerdown',e=>{if(vEdit)return;e.preventDefault();try{layCanvas.setPointerCapture(e.pointerId)}catch(x){}
+  layCanvas.addEventListener('pointerdown',e=>{if(vEdit||(VSEL==='A'&&vlEdit))return;e.preventDefault();try{layCanvas.setPointerCapture(e.pointerId)}catch(x){}
     P.set(e.pointerId,pos(e));
     if(P.size===2){st=null;if(lasso){lasso.remove();lasso=null;}const t=two(),Z=layZ();pinch={d0:t.d,m0:t.m,z0:Z.z,x0:Z.x,y0:Z.y};blocked=true;return;}
     if(P.size>2)return;
@@ -1226,7 +1216,7 @@ function renderPanel(){
   pEdit.style.background=vEdit&&vEdit!=='g'?'#ffc71a':'';pEdit.style.color=vEdit&&vEdit!=='g'?'#1a1400':'';
 }
 // edit mode: the canvas shows the whole pool, tap to add/remove from this view
-function startEdit(kind){vEdit=vEdit===kind?null:kind;vEditPage=0;renderViews();}
+function startEdit(kind){vlEdit=false;vEdit=vEdit===kind?null:kind;vEditPage=0;renderViews();}
 const E_PER=48;
 function renderEditor(){
   const kind=vEdit,isG=kind==='g',t=isG?0:+kind.slice(1),P=isG?POOLS.GRP:POOLS['PRE'+t+'.'];
@@ -1273,6 +1263,7 @@ function renderViews(){
       curLay=n;vGrpPage=vPrePage=0;vEdit=null;try{localStorage.setItem('ma3wing.curview',String(n))}catch(e){}renderViews();});});
   layCanvas.innerHTML='';
   renderPanel();
+  if(VSEL==='A'&&vlEdit&&!vEdit){renderLayListEditor(nm);return;}
   if(VSEL==='B'&&layDD){setTimeout(()=>{const dd=el('div','position:absolute;left:8px;top:8px;right:8px;z-index:20;background:#1c1c1f;border:1px solid #3a3a3f;border-radius:10px;padding:8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px',layCanvas);
     layList.forEach(n=>{const on=n===curLay;const b=tapKey(dd,'','height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px'+(on?';background:#ffc71a;color:#1a1400':''),()=>selectLay(n));
       const t=layThumb(n,64,30);t.style.background=on?'#1a1400':'#0e0e10';t.style.borderRadius='3px';b.appendChild(t);el('span','font-size:11px;pointer-events:none',b,nm(n));});},0);}
