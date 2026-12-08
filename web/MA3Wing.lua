@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v49): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v51): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v49): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v51): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -922,19 +922,24 @@ local function livePatch(h)
 end
 local function liveBuild(no)
     local map, n = {}, 0
+    local cE, cO, cF, cU = 0, 0, 0, 0
     local ok, l = pcall(ObjectList, 'Layout ' .. no)
     local lay = ok and type(l) == 'table' and l[1] or nil
     if not lay then liveMsg = 'brak layoutu ' .. no; return map end
     for _, e in ipairs(children(lay)) do
+        cE = cE + 1
         local obj = prop(e, 'object')
         if obj ~= nil and type(obj) ~= 'string' and type(obj) ~= 'number' and n < 400 then
+            cO = cO + 1
             local fid = tonumber(prop(obj, 'fid'))
+            if fid then cF = cF + 1 end
             local sf = tonumber(prop(obj, 'subfixtureindex')) or (fid and sfOfFid(fid))
             local base = livePatch(obj)
             if fid and sf and base and not map[fid] then
                 local m = {sf = sf}
                 local okc, chans = pcall(GetUIChannels, sf)
                 if okc and type(chans) == 'table' then
+                    cU = cU + 1
                     for _, ui in ipairs(chans) do
                         local oka, a = pcall(GetAttributeByUIChannel, ui)
                         local key = oka and a and LIVE_ATTR[tostring(prop(a, 'name'))] or nil
@@ -947,13 +952,20 @@ local function liveBuild(no)
                                 pcall(function()
                                     local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'w')
                                     if not f then return end
+                                    local fclose = f.close; local ok0, e0 = pcall(function()
                                     f:write('fixture ', tostring(fid), ' patch ', tostring(prop(obj, 'patch')), ' sf ', tostring(sf), ' attr ', tostring(prop(a, 'name')), '\n')
                                     local okn, cnt = pcall(function() return dc:PropertyCount() end)
                                     for i = 0, (okn and cnt or 0) - 1 do
-                                        local nm = dc:PropertyName(i); f:write(nm, ' = ', tostring(dc:Get(nm)), '\n')
+                                        pcall(function() local nm = dc:PropertyName(i); local okg, gv = pcall(function() return dc:Get(nm) end); f:write(tostring(nm), ' = ', tostring(okg and gv or '?'), '\n') end)
                                     end
+                                    f:flush()
+                                    f:write('== pola GetUIChannel\n')
+                                    local oku, uc = pcall(GetUIChannel, ui)
+                                    if oku and type(uc) == 'table' then for k2, v2 in pairs(uc) do f:write(tostring(k2), ' = ', tostring(v2), '\n') end end
                                     local u = GetDMXUniverse and GetDMXUniverse(1) or nil
                                     f:write('GetDMXUniverse(1): ', type(u), ' ', tostring(u and #u), '\n')
+                                    end)
+                                    if not ok0 then f:write('BLAD zrzutu: ', tostring(e0), '\n') end
                                     f:close()
                                 end)
                             end
@@ -966,6 +978,17 @@ local function liveBuild(no)
         end
     end
     liveMsg = n .. ' urzadzen'
+    say(string.format('LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d', no, cE, cO, cF, cU, n))
+    pcall(function()
+        local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a')
+        if not f then return end
+        f:write(string.format('== LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d\n', no, cE, cO, cF, cU, n))
+        local ids = {}
+        for fid in pairs(map) do ids[#ids + 1] = fid end
+        table.sort(ids)
+        f:write('gotowe: ', table.concat(ids, ','), '\n')
+        f:close()
+    end)
     return map
 end
 local function liveCompute()
@@ -1365,9 +1388,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v49), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v51), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v49), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v51), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1415,7 +1438,12 @@ local function run()
             if okl and lv then
                 local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
                 if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) then LIVEL = nl; changed = true end
-            elseif not okl then say('LIVE: ' .. tostring(lv)) end
+            elseif not okl then
+                say('LIVE: ' .. tostring(lv))
+                LIVEL = {{'LIVE', liveLay .. '#'}, {'LIVEMSG', clean('blad: ' .. tostring(lv)):sub(1, 120)}}; changed = true
+                liveLay = 0
+                pcall(function() local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a'); if f then f:write('BLAD LIVE: ', tostring(lv), '\n'); f:close() end end)
+            end
         elseif liveLay == 0 and #LIVEL > 0 then LIVEL = {}; changed = true end
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
