@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v64): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v65): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v64): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v65): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1036,7 +1036,7 @@ local function liveBuild(no)
     for _, e in ipairs(children(lay)) do
         cE = cE + 1
         local obj = layObj(e)
-        if obj ~= nil and n < 400 then
+        if obj ~= nil and n < 1500 then
             cO = cO + 1
             local fid = tonumber(prop(obj, 'fid'))
             if fid == nil then   -- v60: FID z adresu obiektu albo z ID elementu (np. Quantum)
@@ -1052,8 +1052,15 @@ local function liveBuild(no)
                     tostring(prop(e, 'name')), tostring(okc and cl), addrOf(obj), tostring(prop(obj, 'name')), tostring(prop(obj, 'fid')),
                     tostring(prop(obj, 'subfixtureindex')), tostring(prop(obj, 'patch')), tostring(fid), tostring(sf), tostring(base))
             end
-            if fid and sf and base and not map[fid] then
-                local m = {sf = sf}
+            -- v65: osobny wpis dla kazdej instancji/piksela (4001.1.5), nie tylko dla calej lampy
+            local skey = addrOf(obj):match('^Fixture%s+(%d+%.[%d%.]+)$')
+            if not skey then
+                local okx, i2 = pcall(function() return e:Get('ID', Enums.Roles.Edit) end)
+                i2 = tostring(i2 or ''); if okx and i2:match('^%d+%.[%d%.]+$') then skey = i2 end
+            end
+            local mkey = skey or (fid and tostring(fid))
+            if fid and sf and base and not map[mkey] then
+                local m = {sf = sf, fid = fid}
                 local okc, chans = pcall(GetUIChannels, sf)
                 if okc and type(chans) == 'table' then
                     cU = cU + 1
@@ -1115,9 +1122,12 @@ local function liveBuild(no)
                 end
                 -- v61: RGB + kolo kolorow = lampa z mieszaniem CMY (Viper, Quantum...), MA pokazuje je jako ColorRGB
                 if m.r and m.g and m.b and m.wheel and not (m.ri or m.gi or m.bi) then m.ri, m.gi, m.bi, m.cmyGuess = true, true, true, true end
-                if m.dim or m.r or m.c or m.wheel then map[fid] = m; n = n + 1 end
+                if m.dim or m.r or m.c or m.wheel then map[mkey] = m; n = n + 1 end
             end
         end
+    end
+    for k, m in pairs(map) do   -- piksel bez wlasnego dimmera: jasnosc z dimmera calej lampy (jesli jest w layoucie)
+        if not m.dim and tostring(k):find('%.') then local p = map[tostring(m.fid)]; if p and p.dim then m.pdim, m.pdimi = p.dim, p.dimi end end
     end
     liveMsg = n .. ' urzadzen'
     say(string.format('LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d', no, cE, cO, cF, cU, n))
@@ -1129,12 +1139,13 @@ local function liveBuild(no)
         local ids = {}
         for fid in pairs(map) do ids[#ids + 1] = fid end
         table.sort(ids)
+        if #ids > 40 then local t = {}; for i = 1, 40 do t[i] = ids[i] end; ids = t end
         f:write('gotowe: ', table.concat(ids, ','), '\n')
         local function ua(x) if not x then return '-' end return (math.floor((x - 1) / 512) + 1) .. '.' .. ((x - 1) % 512 + 1) end
         for _, fid in ipairs(ids) do
             local m = map[fid]
             local function rd(x) if not x then return '' end local okv, v = pcall(GetDMXValue, (x - 1) % 512 + 1, math.floor((x - 1) / 512) + 1, false); return '=' .. tostring(okv and v or '?') end
-            f:write(string.format('  %d: dim %s%s%s r %s%s%s g %s%s b %s%s c %s%s m %s y %s wheel %s%s%s\n', fid, ua(m.dim), rd(m.dim), m.dimi and '(odwr)' or '', ua(m.r), rd(m.r), m.ri and '(odwr)' or '', ua(m.g), rd(m.g), ua(m.b), rd(m.b), ua(m.c), rd(m.c), ua(m.m), ua(m.y), ua(m.wheel), rd(m.wheel), (m.cmyGuess and ' (CMY z kola)' or '') .. (m.rinfo and ('\n     ' .. m.rinfo) or '')))
+            f:write(string.format('  %s: dim %s%s%s r %s%s%s g %s%s b %s%s c %s%s m %s y %s wheel %s%s%s\n', fid, ua(m.dim), rd(m.dim), m.dimi and '(odwr)' or '', ua(m.r), rd(m.r), m.ri and '(odwr)' or '', ua(m.g), rd(m.g), ua(m.b), rd(m.b), ua(m.c), rd(m.c), ua(m.m), ua(m.y), ua(m.wheel), rd(m.wheel), (m.cmyGuess and ' (CMY z kola)' or '') .. (m.rinfo and ('\n     ' .. m.rinfo) or '')))
         end
         f:close()
     end)
@@ -1161,6 +1172,7 @@ local function liveCompute()
         local m = liveMap[fid]
         local function val(k) local v = dmx(m[k]); if v and m[k .. 'i'] then v = 255 - v end; return v end
         local d = val('dim')
+        if d == nil and m.pdim then d = dmx(m.pdim); if d and m.pdimi then d = 255 - d end end
         if d then anyDmx = true end
         local r, g, b = val('r'), val('g'), val('b')
         if not (r or g or b) and (m.c or m.m or m.y) then
@@ -1176,7 +1188,7 @@ local function liveCompute()
             local v = dmx(m.wheel)
             if v then local _, _, rgb = slotFor(m.sf, 'Color1', math.floor(v * 65793)); col = rgb or '' end
         end
-        local inten = d and math.floor(d / 255 * 50 + 0.5) * 2 or ((r or g or b) and 100 or 0)
+        local inten = d and math.floor(d / 255 * 50 + 0.5) * 2 or ((r or g or b) and math.floor(math.max(r or 0, g or 0, b or 0) / 255 * 50 + 0.5) * 2 or 0)
         out[#out + 1] = fid .. ':' .. inten .. ':' .. col
     end
     if not anyDmx and #fids > 0 and next(uni) ~= nil then
@@ -1538,9 +1550,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v64), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v65), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v64), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v65), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}

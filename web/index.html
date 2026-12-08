@@ -1259,10 +1259,11 @@ function liveReq(force){const want=(LIVE.on&&curTab==='Views'&&!document.hidden&
 function liveFeedback(k,v){
   if(k==='LIVEMSG'){LIVE.msg=v;paintLiveK();return;}
   const i=v.indexOf('#');LIVE.lay=+v.slice(0,i)||0;LIVE.map={};
-  v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0])LIVE.map[+q[0]]={i:+q[1]||0,c:q[2]||''};});
+  LIVE.sub={};v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0]){LIVE.map[q[0]]={i:+q[1]||0,c:q[2]||''};if(q[0].indexOf('.')>0)LIVE.sub[parseInt(q[0],10)]=1;}});
   paintLive();}
 function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;
-  layEls.forEach(o=>{if(o.fid===null)return;const L=on?LIVE.map[o.fid]:null;
+  layEls.forEach(o=>{if(o.fid===null)return;   // pixel/instance cells have their own entry (4001.1.5); whole-fixture entry only where no cells were sent
+    const L=!on?null:(LIVE.map[o.key]||((o.key||'').indexOf('.')<0||!(LIVE.sub||{})[o.fid]?LIVE.map[String(o.fid)]:null));
     if(!o.lv){if(!L)return;o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit',null);o.b.insertBefore(o.lv,o.b.firstChild);
       o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});}
     if(!L||!L.i){o.lv.style.opacity='0';o.b.style.textShadow='';return;}
