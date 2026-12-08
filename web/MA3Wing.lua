@@ -550,6 +550,21 @@ end
 local layoutDumped = false
 -- v58: czy urzadzenie ma adres DMX (wlasny albo lampy-rodzica dla instancji); nil = nie wiadomo
 local layHandle = {}
+-- v59: obiekt elementu layoutu; gdy MA go jeszcze nie podpielo - szukamy po ASSIGNTYPE + ID
+local function layObj(e)
+    local obj = prop(e, 'object')
+    if obj ~= nil and type(obj) ~= 'string' and type(obj) ~= 'number' then return obj end
+    local at, id = tostring(prop(e, 'assigntype') or ''), tostring(prop(e, 'id') or '')
+    if at == '' or at == 'None' or not id:match('^%d[%d%.]*$') then return nil end
+    local addr = at .. ' ' .. id
+    local h = layHandle[addr]
+    if h == nil then
+        local ok, l = pcall(ObjectList, addr)
+        h = (ok and type(l) == 'table' and l[1] ~= nil) and l[1] or false
+        layHandle[addr] = h
+    end
+    return h or nil
+end
 local function layPatched(h, addr)
     if h == nil and addr ~= '' then
         h = layHandle[addr]
@@ -756,7 +771,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v58): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v59): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -867,7 +882,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v58): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v59): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -982,8 +997,8 @@ local function liveBuild(no)
     if not lay then liveMsg = 'brak layoutu ' .. no; return map end
     for _, e in ipairs(children(lay)) do
         cE = cE + 1
-        local obj = prop(e, 'object')
-        if obj ~= nil and type(obj) ~= 'string' and type(obj) ~= 'number' and n < 400 then
+        local obj = layObj(e)
+        if obj ~= nil and n < 400 then
             cO = cO + 1
             local fid = tonumber(prop(obj, 'fid'))
             if fid then cF = cF + 1 end
@@ -1467,9 +1482,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v58), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v59), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v58), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v59), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1495,8 +1510,9 @@ local function run()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
         if tick % 50 == 3 then                      -- layouty co ~5 s
+            local t0 = os.clock()
             local lo, lk, lsig = layoutScan()
-            if lastLaySig == nil then say(string.format('layouty: %d, elementow: %d', layoutCount, elementCount)) end
+            if lastLaySig == nil then say(string.format('layouty: %d, elementow: %d (skan %.1f s)', layoutCount, elementCount, os.clock() - t0)) end
             if lsig ~= lastLaySig then lays, layKeys, lastLaySig, changed = lo, lk, lsig, true end
         end
         if tick % 20 == 2 then                      -- pule grup i presetow co ~2 s
