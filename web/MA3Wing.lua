@@ -589,6 +589,10 @@ local function layoutScan()
                         local fid = prop(obj, 'fid')
                         if fid ~= nil and tostring(fid) ~= '' and tostring(fid) ~= 'None' then addr = 'Fixture ' .. tostring(fid) end
                     end
+                    if addr == '' then   -- v57: MA jeszcze nie podpielo obiektu (OBJECT=nil) - adres z ASSIGNTYPE + ID elementu
+                        local at, id = tostring(prop(e, 'assigntype') or ''), tostring(prop(e, 'id') or '')
+                        if at ~= '' and at ~= 'None' and id:match('^%d[%d%.]*$') then addr = at .. ' ' .. id end
+                    end
                     if addr == '' and layDumpN < 6 and tostring(prop(e, 'name') or ''):match('^Element') == nil then
                         layDumpN = layDumpN + 1
                         pcall(function()
@@ -726,7 +730,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v56): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v57): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -837,7 +841,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v56): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v57): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1437,9 +1441,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v56), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v57), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v56), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v57), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
