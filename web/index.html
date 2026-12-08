@@ -79,6 +79,17 @@ function tx(addr,type,val){
   osc((wsOk?'OSC → ':window.MA3_DEMO?'DEMO (nie wysłano) → ':'BRAK POŁĄCZENIA – ')+addr+' '+(type==='s'?'"'+val+'"':val));
 }
 function cmdSend(c){tx('/cmd','s',c);}
+// Smooth executor faders: the finger may jump several % between touch events; MA would jump too.
+// Instead the value sent to MA glides to the finger in small float steps (~60/s), so lamps and MA's views fade.
+const FG={};let fgRun=false;
+function fadeTo(addr,v,prev){const g=FG[addr]||(FG[addr]={cur:prev,tgt:prev,sent:null});
+  if(Math.abs(g.cur-g.tgt)<0.06)g.cur=prev;   // not gliding: start from where the fader really was (MA may have moved it)
+  g.tgt=v;if(!fgRun){fgRun=true;requestAnimationFrame(fgStep);}}
+function fgStep(){let more=false;
+  Object.keys(FG).forEach(a=>{const g=FG[a];const d=g.tgt-g.cur;
+    if(Math.abs(d)>0.05){g.cur+=Math.sign(d)*Math.min(Math.abs(d),Math.max(0.4,Math.abs(d)*0.3));more=true;}else g.cur=g.tgt;
+    const v=Math.round(g.cur*10)/10;if(v!==g.sent){g.sent=v;tx(a,'f',v);}});
+  if(more)requestAnimationFrame(fgStep);else fgRun=false;}
 // Executor key like on the console: if a command is pending in the command line
 // (e.g. "Store", "Update", "Copy", "Delete", "Edit", "Label"...), the key completes it with
 // that executor instead of firing the executor: "Store" + key 201 -> Store Exec 1.201
@@ -466,7 +477,7 @@ const ex=el('div','width:470px;flex:none;display:flex;gap:12px;overflow:hidden',
     const k3=exReg(300+i,'knob',knob(c,300+i));exReg(300+i,'key',key(c,String(300+i),'height:40px',()=>keyMsg(300+i,1),()=>keyMsg(300+i,0),'≡'),'≡');
     el('div','height:18px',c);
     let val;
-    const t=fader(c,'flex:1;min-height:150px',30,'#2e2e32',()=>S.f[fx]||0,v=>{S.f[fx]=v;val.textContent=v;tx('/Page'+S.page+'/Fader'+fx,'i',v);});
+    const t=fader(c,'flex:1;min-height:150px',30,'#2e2e32',()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;val.textContent=v;fadeTo('/Page'+S.page+'/Fader'+fx,v,pv);});
     exReg(fx,'track',t);
     val=el('div','text-align:center;color:#ffc71a',c,String(S.f[fx]||0));val.className='mono';
     el('div','height:18px',c);
@@ -584,7 +595,7 @@ function encFlush(){
   if(encDirty&&wsOk){encDirty=false;try{ws.send('!enc\t-\t'+ENC_SID+'|'+Object.keys(encSum).map(k=>k+'='+encSum[k]).join(';'));}catch(e){}}
 }
 let CAP_ENC=false,encDirty=false;const encSum={},ENC_SID=String(Date.now()%100000000);
-setInterval(encFlush,80);
+setInterval(encFlush,40);
 // group bar + page arrows (above the encoders)
 const fgRow=el('div','display:flex;gap:4px;align-items:center;height:30px',cs);
 cs.insertBefore(fgRow,er);
@@ -697,7 +708,7 @@ const lwW=el('div','margin-left:auto;align-self:center;width:34px;height:120px;b
 let lst=null;
 lwW.addEventListener('pointerdown',e=>{e.preventDefault();try{lwW.setPointerCapture(e.pointerId)}catch(x){}lst={y:e.clientY,p:0};});
 let lwAcc=0;
-setInterval(()=>{if(!lwAcc)return;const n=lwAcc;lwAcc=0;cmdSend('Attribute "Dimmer" At '+(n>0?'+ ':'- ')+Math.abs(n));},80);
+setInterval(()=>{if(!lwAcc)return;const n=lwAcc;lwAcc=0;cmdSend('Attribute "Dimmer" At '+(n>0?'+ ':'- ')+Math.abs(n));},40);
 lwW.addEventListener('pointermove',e=>{if(!lst)return;const off=(lst.y-e.clientY)/scale;lwW.style.backgroundPosition='0 '+(-off)+'px';const st=Math.round(off/5);if(st!==lst.p){lwAcc+=st-lst.p;lst.p=st;}});
 const lend=()=>{lst=null};lwW.addEventListener('pointerup',lend);lwW.addEventListener('pointercancel',lend);
 // Xkeys X1..X16 docked in the free bottom-right corner of the command section
