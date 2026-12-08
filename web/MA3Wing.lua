@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v65): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v66): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v65): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v66): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1030,6 +1030,7 @@ local function liveBuild(no)
     local map, n = {}, 0
     local cE, cO, cF, cU = 0, 0, 0, 0
     local missInfo = nil
+    local unkAttr, unkSeen = {}, {}
     local ok, l = pcall(ObjectList, 'Layout ' .. no)
     local lay = ok and type(l) == 'table' and l[1] or nil
     if not lay then liveMsg = 'brak layoutu ' .. no; return map end
@@ -1066,7 +1067,10 @@ local function liveBuild(no)
                     cU = cU + 1
                     for _, ui in ipairs(chans) do
                         local oka, a = pcall(GetAttributeByUIChannel, ui)
-                        local key = oka and a and LIVE_ATTR[tostring(prop(a, 'name'))] or nil
+                        local an = oka and a and tostring(prop(a, 'name')) or ''
+                        local key = LIVE_ATTR[an]
+                        if key == nil and (an:match('^Color%a*_[WC]?W%d*$') or an:lower():find('white')) then key = 'w' end   -- v66: biale diody (WH, WW, CW...)
+                        if key == nil and an ~= '' and #unkAttr < 12 and not unkSeen[an] then unkSeen[an] = true; unkAttr[#unkAttr + 1] = an end
                         if key and not m[key] then
                             local lc = logicalChannel(ui)
                             local okp, dc = pcall(function() return lc:Parent() end)
@@ -1122,7 +1126,7 @@ local function liveBuild(no)
                 end
                 -- v61: RGB + kolo kolorow = lampa z mieszaniem CMY (Viper, Quantum...), MA pokazuje je jako ColorRGB
                 if m.r and m.g and m.b and m.wheel and not (m.ri or m.gi or m.bi) then m.ri, m.gi, m.bi, m.cmyGuess = true, true, true, true end
-                if m.dim or m.r or m.c or m.wheel then map[mkey] = m; n = n + 1 end
+                if m.dim or m.r or m.c or m.wheel or m.w then map[mkey] = m; n = n + 1 end
             end
         end
     end
@@ -1136,6 +1140,7 @@ local function liveBuild(no)
         if not f then return end
         f:write(string.format('== LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d\n', no, cE, cO, cF, cU, n))
         if missInfo then f:write('   ', missInfo, '\n') end
+        if #unkAttr > 0 then f:write('   nieuzyte atrybuty: ', table.concat(unkAttr, ', '), '\n') end
         local ids = {}
         for fid in pairs(map) do ids[#ids + 1] = fid end
         table.sort(ids)
@@ -1180,6 +1185,10 @@ local function liveCompute()
             r, g, b = 255 - c, 255 - mm, 255 - y
         end
         local col = ''
+        if not (r or g or b) and m.w then   -- sama biala dioda
+            local w = dmx(m.w)
+            if w then r, g, b = w, w, math.floor(w * 0.92); m = setmetatable({w = false}, {__index = m}) end
+        end
         if r or g or b then
             local w = dmx(m.w) or 0
             r, g, b = math.min(255, (r or 0) + w * 0.6), math.min(255, (g or 0) + w * 0.6), math.min(255, (b or 0) + w * 0.6)
@@ -1550,9 +1559,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v65), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v66), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v65), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v66), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
