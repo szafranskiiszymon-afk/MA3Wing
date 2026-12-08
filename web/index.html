@@ -1323,6 +1323,19 @@ function renderViews(){
     const keyM=/^Fixture\s+([\d.]+)/i.exec(e.addr||'');
     layEls.push({x:cx-w/2,y:cy-h/2,w:w,h:h,addr:e.addr,fid:num?+num:null,key:keyM?keyM[1].replace(/\.$/,''):null,b:b});
   });
+  layEls.forEach(o=>{   // instance bars ([Foreground]...) drawn over the lamp tile: shrink the lamp tile so they don't overlap
+    if(!o.key)return;const pre=o.key+'.';
+    const kids=layEls.filter(k=>k.key&&k.key.indexOf(pre)===0&&k.x<o.x+o.w&&k.x+k.w>o.x&&k.y<o.y+o.h&&k.y+k.h>o.y);
+    if(!kids.length)return;
+    const kt=Math.min(...kids.map(k=>k.y)),kb=Math.max(...kids.map(k=>k.y+k.h)),mid=o.y+o.h/2;
+    let t=o.y,bt=o.y+o.h;
+    if(kt>=mid-1)bt=kt-2;else if(kb<=mid+1)t=kb+2;else return;
+    if(bt-t<14)return;
+    o.y=t;o.h=bt-t;o.b.style.top=t+'px';o.b.style.height=o.h+'px';
+    let f=parseFloat(o.b.style.fontSize)||12;const sb=o.b.querySelector('.sub');
+    const need=()=>[...o.b.children].reduce((a,c)=>a+c.scrollHeight,0)>o.h-6;
+    while(f>7&&need()){f-=1;o.b.style.fontSize=f+'px';[...o.b.children].forEach(c=>c.style.fontSize=(c===sb?Math.max(7,f-2):f)+'px');}
+    if(sb&&need())sb.remove();});
   paintLaySel();paintLive();paintLiveK();liveReq();
 }
 
