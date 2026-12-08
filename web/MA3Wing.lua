@@ -771,7 +771,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v59): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v60): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -882,7 +882,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v59): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v60): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -992,6 +992,7 @@ end
 local function liveBuild(no)
     local map, n = {}, 0
     local cE, cO, cF, cU = 0, 0, 0, 0
+    local missInfo = nil
     local ok, l = pcall(ObjectList, 'Layout ' .. no)
     local lay = ok and type(l) == 'table' and l[1] or nil
     if not lay then liveMsg = 'brak layoutu ' .. no; return map end
@@ -1001,9 +1002,19 @@ local function liveBuild(no)
         if obj ~= nil and n < 400 then
             cO = cO + 1
             local fid = tonumber(prop(obj, 'fid'))
+            if fid == nil then   -- v60: FID z adresu obiektu albo z ID elementu (np. Quantum)
+                fid = tonumber((addrOf(obj):match('^Fixture%s+(%d+)$')))
+                if fid == nil and tostring(prop(e, 'assigntype') or '') == 'Fixture' then fid = tonumber(tostring(prop(e, 'id') or '')) end
+            end
             if fid then cF = cF + 1 end
             local sf = tonumber(prop(obj, 'subfixtureindex')) or (fid and sfOfFid(fid))
             local base = livePatch(obj)
+            if (not fid or not sf) and missInfo == nil then
+                local okc, cl = pcall(function() return obj:GetClass() end)
+                missInfo = string.format('pierwszy pominiety: el=%s klasa=%s addr=%s name=%s fid=%s sfi=%s patch=%s -> fid=%s sf=%s base=%s',
+                    tostring(prop(e, 'name')), tostring(okc and cl), addrOf(obj), tostring(prop(obj, 'name')), tostring(prop(obj, 'fid')),
+                    tostring(prop(obj, 'subfixtureindex')), tostring(prop(obj, 'patch')), tostring(fid), tostring(sf), tostring(base))
+            end
             if fid and sf and base and not map[fid] then
                 local m = {sf = sf}
                 local okc, chans = pcall(GetUIChannels, sf)
@@ -1070,6 +1081,7 @@ local function liveBuild(no)
         local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a')
         if not f then return end
         f:write(string.format('== LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d\n', no, cE, cO, cF, cU, n))
+        if missInfo then f:write('   ', missInfo, '\n') end
         local ids = {}
         for fid in pairs(map) do ids[#ids + 1] = fid end
         table.sort(ids)
@@ -1482,9 +1494,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v59), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v60), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v59), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v60), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
