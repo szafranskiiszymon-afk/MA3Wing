@@ -174,6 +174,7 @@ local function channelInfo(ui)
     return a, b, c, d
 end
 -- numery zaznaczonych urzadzen (w kolejnosci zaznaczenia), np. "101,102,121"
+local selDumpN = 0
 local function selectionList()
     local ids, seen = {}, {}
     local subs = {}                                -- v55: dokladne komorki (np. 4001.1.5) dla pikseli w layoutach
@@ -183,7 +184,28 @@ local function selectionList()
         guard = guard + 1
         local oks, sub = pcall(GetSubfixture, idx)
         if oks and sub ~= nil then
-            if #subs < 4000 then local oka, a0 = pcall(function() return sub:ToAddr() end); local a = (oka and type(a0) == 'string' and a0 or ''):gsub('^%a+%s+', ''); if a ~= '' then subs[#subs + 1] = a end end
+            if #subs < 4000 then
+                local oka, a0 = pcall(function() return sub:ToAddr() end)
+                local a = (oka and type(a0) == 'string' and a0 or ''):gsub('^%a+%s+', '')
+                local okf, f0 = pcall(function() return sub:Get('FID', Enums.Roles.Edit) end)   -- v64: pelny numer (4001.1.5)
+                f0 = okf and tostring(f0 or '') or ''
+                if f0:match('^%d+%.[%d%.]+$') and not a:match('%.') then a = f0 end
+                if a ~= '' then subs[#subs + 1] = a end
+                if selDumpN < 4 then
+                    selDumpN = selDumpN + 1
+                    pcall(function()
+                        local fh = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-seldump.txt]], selDumpN == 1 and 'w' or 'a')
+                        if not fh then return end
+                        fh:write('idx=', tostring(idx), ' ToAddr=', tostring(a0), ' FID(Edit)=', f0, ' -> ', a, '\n')
+                        for _, pn in ipairs({'FID', 'CID', 'Name', 'SubFixtureIndex', 'Index', 'No'}) do
+                            local okr, rr = pcall(function() return sub:Get(pn, Enums.Roles.Edit) end)
+                            fh:write('   ', pn, ' = ', tostring(okr), ' ', tostring(rr), '\n')
+                        end
+                        local okp, par = pcall(function() return sub:Parent():ToAddr() end); fh:write('   parent = ', tostring(par), '\n')
+                        fh:close()
+                    end)
+                end
+            end
             local fid = tonumber(prop(sub, 'fid'))
             if fid == nil then
                 local fx = prop(sub, 'fixture')
@@ -193,6 +215,7 @@ local function selectionList()
         end
         ok, idx = pcall(SelectionNext, idx)
     end
+    if #subs == 0 then selDumpN = 0 end   -- po Clear kolejne zaznaczenie znow trafia do MA3Wing-seldump.txt
     return table.concat(ids, ',') .. '#' .. table.concat(subs, ',')
 end
 local function attrsOf(sf, onlyGroups)
@@ -555,6 +578,8 @@ local function layObj(e)
     local obj = prop(e, 'object')
     if obj ~= nil and type(obj) ~= 'string' and type(obj) ~= 'number' then return obj end
     local at, id = tostring(prop(e, 'assigntype') or ''), tostring(prop(e, 'id') or '')
+    local okx, idx2 = pcall(function() return e:Get('ID', Enums.Roles.Edit) end)
+    if okx and tostring(idx2 or ''):match('^%d[%d%.]*$') then id = tostring(idx2) end
     if at == '' or at == 'None' or not id:match('^%d[%d%.]*$') then return nil end
     local addr = at .. ' ' .. id
     local h = layHandle[addr]
@@ -631,6 +656,8 @@ local function layoutScan()
                     end
                     if addr == '' then   -- v57: MA jeszcze nie podpielo obiektu (OBJECT=nil) - adres z ASSIGNTYPE + ID elementu
                         local at, id = tostring(prop(e, 'assigntype') or ''), tostring(prop(e, 'id') or '')
+                        local okx, idx2 = pcall(function() return e:Get('ID', Enums.Roles.Edit) end)   -- v64: pelny numer instancji, np. 551.1
+                        if okx and tostring(idx2 or ''):match('^%d[%d%.]*$') then id = tostring(idx2) end
                         if at ~= '' and at ~= 'None' and id:match('^%d[%d%.]*$') then addr = at .. ' ' .. id end
                     end
                     if obj == nil and layDumpN < 40 and (layDumpL[no] or 0) < 2 and tostring(prop(e, 'name') or ''):match('^Element') == nil then
@@ -781,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v63): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v64): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -892,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v63): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v64): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1511,9 +1538,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v63), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v64), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v63), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v64), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
