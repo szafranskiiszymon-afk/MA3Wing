@@ -63,7 +63,9 @@ const S={page:1,f:{},kn:{},enc:[0,0,0,0,0],gm:100,m:100,xf:0,cmd:''};
 let layEls=[],laySel=[],layInternal=false,haveSelX=false;   // laySel: keys "101" or cells "4001.1.5"
 function selHas(k){if(!k)return false;if(laySel.indexOf(k)>=0)return true;
   let p=k;while(p.indexOf('.')>=0){p=p.slice(0,p.lastIndexOf('.'));if(laySel.indexOf(p)>=0)return true;}   // whole fixture selected
-  const pre=k+'.';return laySel.some(x=>x.indexOf(pre)===0);}                                                 // element = fixture, some cells selected
+  const pre=k+'.',kids=layEls.filter(o=>o.key&&o.key.indexOf(pre)===0);                                     // element = whole fixture:
+  if(kids.length)return kids.every(o=>selHas(o.key));                                                         //   lit only when all its cells here are
+  return laySel.some(x=>x.indexOf(pre)===0);}                                                                 //   no cells in this layout: any selected part
 let layDir={right:true,down:true};
 let laySelMode='lin';try{laySelMode=localStorage.getItem('ma3wing.selmode')||'lin';}catch(e){}
 const stage=document.getElementById('stage');
