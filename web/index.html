@@ -87,8 +87,8 @@ function fadeTo(addr,v,prev){const g=FG[addr]||(FG[addr]={cur:prev,tgt:prev,sent
   g.tgt=v;if(!fgRun){fgRun=true;requestAnimationFrame(fgStep);}}
 function fgStep(){let more=false;
   Object.keys(FG).forEach(a=>{const g=FG[a];const d=g.tgt-g.cur;
-    if(Math.abs(d)>0.05){g.cur+=Math.sign(d)*Math.min(Math.abs(d),Math.max(0.4,Math.abs(d)*0.3));more=true;}else g.cur=g.tgt;
-    const v=Math.round(g.cur*10)/10;if(v!==g.sent){g.sent=v;tx(a,'f',v);}});
+    if(Math.abs(d)>0.05){g.cur+=Math.sign(d)*Math.min(Math.abs(d),Math.max(1,Math.abs(d)*0.3));more=true;}else g.cur=g.tgt;
+    const v=Math.round(g.cur);if(v!==g.sent){g.sent=v;tx(a,'i',v);}});   // MA ignores float fader values over OSC: whole % only
   if(more)requestAnimationFrame(fgStep);else fgRun=false;}
 // Executor key like on the console: if a command is pending in the command line
 // (e.g. "Store", "Update", "Copy", "Delete", "Edit", "Label"...), the key completes it with
