@@ -548,6 +548,7 @@ local function addrOf(h)
     return ''
 end
 local layoutDumped = false
+local layDumpN = 0
 local layoutCount, elementCount = 0, 0
 local function layoutScan()
     local out, keys = {}, {}
@@ -584,6 +585,27 @@ local function layoutScan()
                     local obj = prop(e, 'object')
                     if type(obj) == 'string' or type(obj) == 'number' then obj = nil end
                     local addr = addrOf(obj)
+                    if addr == '' and obj ~= nil then   -- v56: zapas, gdy ToAddr nic nie da
+                        local fid = prop(obj, 'fid')
+                        if fid ~= nil and tostring(fid) ~= '' and tostring(fid) ~= 'None' then addr = 'Fixture ' .. tostring(fid) end
+                    end
+                    if addr == '' and layDumpN < 6 and tostring(prop(e, 'name') or ''):match('^Element') == nil then
+                        layDumpN = layDumpN + 1
+                        pcall(function()
+                            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-laydump.txt]], layDumpN == 1 and 'w' or 'a')
+                            if not f then return end
+                            f:write('=== Layout ', tostring(no), ' element ', tostring(prop(e, 'name')), '  obj=', tostring(obj), '\n')
+                            local okn, cnt = pcall(function() return e:PropertyCount() end)
+                            if okn and cnt then for i = 0, cnt - 1 do pcall(function() local nm = e:PropertyName(i); local okg, gv = pcall(function() return e:Get(nm) end); f:write('  ', tostring(nm), ' = ', tostring(okg and gv or '?'), '\n') end) end end
+                            if obj ~= nil then
+                                local oka, a1 = pcall(function() return obj:ToAddr() end); f:write('  obj:ToAddr -> ', tostring(oka), ' ', tostring(a1), '\n')
+                                local okb, a2 = pcall(ToAddr, obj); f:write('  ToAddr(obj) -> ', tostring(okb), ' ', tostring(a2), '\n')
+                                local okc, cl = pcall(function() return obj:GetClass() end); f:write('  class -> ', tostring(cl), '\n')
+                                f:write('  name=', tostring(prop(obj, 'name')), ' fid=', tostring(prop(obj, 'fid')), ' cid=', tostring(prop(obj, 'cid')), '\n')
+                            end
+                            f:close()
+                        end)
+                    end
                     local label = prop(e, 'name')
                     if (label == nil or label == '') and obj ~= nil then label = prop(obj, 'name') end
                     local col = appearanceColor(e)
@@ -704,7 +726,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v55): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v56): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -815,7 +837,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v55): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v56): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1415,9 +1437,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v55), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v56), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v55), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v56), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
