@@ -588,6 +588,7 @@ local function layPatched(h, addr)
     return nil
 end
 local layDumpN = 0
+local layDumpL = {}
 local layoutCount, elementCount = 0, 0
 local function layoutScan()
     local out, keys = {}, {}
@@ -632,12 +633,13 @@ local function layoutScan()
                         local at, id = tostring(prop(e, 'assigntype') or ''), tostring(prop(e, 'id') or '')
                         if at ~= '' and at ~= 'None' and id:match('^%d[%d%.]*$') then addr = at .. ' ' .. id end
                     end
-                    if addr == '' and layDumpN < 6 and tostring(prop(e, 'name') or ''):match('^Element') == nil then
+                    if obj == nil and layDumpN < 40 and (layDumpL[no] or 0) < 2 and tostring(prop(e, 'name') or ''):match('^Element') == nil then
+                        layDumpL[no] = (layDumpL[no] or 0) + 1
                         layDumpN = layDumpN + 1
                         pcall(function()
                             local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-laydump.txt]], layDumpN == 1 and 'w' or 'a')
                             if not f then return end
-                            f:write('=== Layout ', tostring(no), ' element ', tostring(prop(e, 'name')), '  obj=', tostring(obj), '\n')
+                            f:write('=== Layout ', tostring(no), ' element ', tostring(prop(e, 'name')), '  obj=', tostring(obj), '  addr=', addr, '\n')
                             local okn, cnt = pcall(function() return e:PropertyCount() end)
                             if okn and cnt then for i = 0, cnt - 1 do pcall(function() local nm = e:PropertyName(i); local okg, gv = pcall(function() return e:Get(nm) end); f:write('  ', tostring(nm), ' = ', tostring(okg and gv or '?'), '\n') end) end end
                             if obj ~= nil then
@@ -771,7 +773,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v61): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v62): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -882,7 +884,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v61): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v62): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1501,9 +1503,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v61), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v62), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v61), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v62), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
