@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v53): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v54): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v53): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v54): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -975,6 +975,15 @@ local function liveBuild(no)
                                 for _, cf in ipairs(children(lc)) do
                                     local pf, pt = tonumber(prop(cf, 'physicalfrom')), tonumber(prop(cf, 'physicalto'))
                                     if pf and pt and pf ~= pt then if pf > pt then m[key .. 'i'] = true end; break end
+                                end
+                                for _, cf in ipairs(children(lc)) do
+                                    local cn = (tostring(prop(cf, 'name') or '') .. ' ' .. tostring(prop(cf, 'attribute') or '')):lower()
+                                    if cn:find('cyan') or cn:find('magenta') or cn:find('yellow') then m[key .. 'i'] = true end
+                                end
+                                -- kolor w MA jako RGB, ale kanal DMX domyslnie 0 = otwarty (CMY): odwracamy
+                                if (key == 'r' or key == 'g' or key == 'b') then
+                                    local dv = tostring(prop(dc, 'default') or ''):match('<?(%x+)>?')
+                                    if dv and tonumber(dv, 16) == 0 then m[key .. 'i'] = true end
                                 end
                                 local dn = tostring(prop(dc, 'name') or ''):lower()
                                 if (key == 'r' and dn:find('cyan')) or (key == 'g' and dn:find('magenta')) or (key == 'b' and dn:find('yellow')) then m[key .. 'i'] = true end
@@ -1404,9 +1413,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v53), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v54), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v53), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v54), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
