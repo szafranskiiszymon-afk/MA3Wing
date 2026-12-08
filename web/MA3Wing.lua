@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v51): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v53): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v51): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v53): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -969,7 +969,16 @@ local function liveBuild(no)
                                     f:close()
                                 end)
                             end
-                            if off then m[key] = base + off - 1 end
+                            if off then
+                                m[key] = base + off - 1
+                                -- odwrocony kanal (np. CMY widziany w MA jako ColorRGB_R/G/B): fizycznie 1 -> 0
+                                for _, cf in ipairs(children(lc)) do
+                                    local pf, pt = tonumber(prop(cf, 'physicalfrom')), tonumber(prop(cf, 'physicalto'))
+                                    if pf and pt and pf ~= pt then if pf > pt then m[key .. 'i'] = true end; break end
+                                end
+                                local dn = tostring(prop(dc, 'name') or ''):lower()
+                                if (key == 'r' and dn:find('cyan')) or (key == 'g' and dn:find('magenta')) or (key == 'b' and dn:find('yellow')) then m[key .. 'i'] = true end
+                            end
                         end
                     end
                 end
@@ -987,6 +996,12 @@ local function liveBuild(no)
         for fid in pairs(map) do ids[#ids + 1] = fid end
         table.sort(ids)
         f:write('gotowe: ', table.concat(ids, ','), '\n')
+        local function ua(x) if not x then return '-' end return (math.floor((x - 1) / 512) + 1) .. '.' .. ((x - 1) % 512 + 1) end
+        for _, fid in ipairs(ids) do
+            local m = map[fid]
+            local function rd(x) if not x then return '' end local okv, v = pcall(GetDMXValue, (x - 1) % 512 + 1, math.floor((x - 1) / 512) + 1, false); return '=' .. tostring(okv and v or '?') end
+            f:write(string.format('  %d: dim %s%s%s r %s%s%s g %s%s b %s%s c %s%s m %s y %s wheel %s%s\n', fid, ua(m.dim), rd(m.dim), m.dimi and '(odwr)' or '', ua(m.r), rd(m.r), m.ri and '(odwr)' or '', ua(m.g), rd(m.g), ua(m.b), rd(m.b), ua(m.c), rd(m.c), ua(m.m), ua(m.y), ua(m.wheel), rd(m.wheel)))
+        end
         f:close()
     end)
     return map
@@ -1010,9 +1025,10 @@ local function liveCompute()
     local anyDmx = false
     for _, fid in ipairs(fids) do
         local m = liveMap[fid]
-        local d = dmx(m.dim)
+        local function val(k) local v = dmx(m[k]); if v and m[k .. 'i'] then v = 255 - v end; return v end
+        local d = val('dim')
         if d then anyDmx = true end
-        local r, g, b = dmx(m.r), dmx(m.g), dmx(m.b)
+        local r, g, b = val('r'), val('g'), val('b')
         if not (r or g or b) and (m.c or m.m or m.y) then
             local c, mm, y = dmx(m.c) or 0, dmx(m.m) or 0, dmx(m.y) or 0
             r, g, b = 255 - c, 255 - mm, 255 - y
@@ -1388,9 +1404,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v51), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v53), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v51), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v53), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
