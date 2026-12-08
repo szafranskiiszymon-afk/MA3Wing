@@ -771,7 +771,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v60): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v61): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -882,7 +882,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v60): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v61): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1066,11 +1066,18 @@ local function liveBuild(no)
                                     if dv and tonumber(dv, 16) == 0 then m[key .. 'i'] = true end
                                 end
                                 local dn = tostring(prop(dc, 'name') or ''):lower()
+                                if key == 'r' then   -- v61: opis kanalu do diagnostyki
+                                    local fns = {}
+                                    for _, cf in ipairs(children(lc)) do fns[#fns + 1] = tostring(prop(cf, 'name')) .. '[' .. tostring(prop(cf, 'physicalfrom')) .. '..' .. tostring(prop(cf, 'physicalto')) .. ']' end
+                                    m.rinfo = 'kanal ' .. tostring(prop(dc, 'name')) .. ' default ' .. tostring(prop(dc, 'default')) .. ' funkcje ' .. table.concat(fns, ', ')
+                                end
                                 if (key == 'r' and dn:find('cyan')) or (key == 'g' and dn:find('magenta')) or (key == 'b' and dn:find('yellow')) then m[key .. 'i'] = true end
                             end
                         end
                     end
                 end
+                -- v61: RGB + kolo kolorow = lampa z mieszaniem CMY (Viper, Quantum...), MA pokazuje je jako ColorRGB
+                if m.r and m.g and m.b and m.wheel and not (m.ri or m.gi or m.bi) then m.ri, m.gi, m.bi, m.cmyGuess = true, true, true, true end
                 if m.dim or m.r or m.c or m.wheel then map[fid] = m; n = n + 1 end
             end
         end
@@ -1090,7 +1097,7 @@ local function liveBuild(no)
         for _, fid in ipairs(ids) do
             local m = map[fid]
             local function rd(x) if not x then return '' end local okv, v = pcall(GetDMXValue, (x - 1) % 512 + 1, math.floor((x - 1) / 512) + 1, false); return '=' .. tostring(okv and v or '?') end
-            f:write(string.format('  %d: dim %s%s%s r %s%s%s g %s%s b %s%s c %s%s m %s y %s wheel %s%s\n', fid, ua(m.dim), rd(m.dim), m.dimi and '(odwr)' or '', ua(m.r), rd(m.r), m.ri and '(odwr)' or '', ua(m.g), rd(m.g), ua(m.b), rd(m.b), ua(m.c), rd(m.c), ua(m.m), ua(m.y), ua(m.wheel), rd(m.wheel)))
+            f:write(string.format('  %d: dim %s%s%s r %s%s%s g %s%s b %s%s c %s%s m %s y %s wheel %s%s%s\n', fid, ua(m.dim), rd(m.dim), m.dimi and '(odwr)' or '', ua(m.r), rd(m.r), m.ri and '(odwr)' or '', ua(m.g), rd(m.g), ua(m.b), rd(m.b), ua(m.c), rd(m.c), ua(m.m), ua(m.y), ua(m.wheel), rd(m.wheel), (m.cmyGuess and ' (CMY z kola)' or '') .. (m.rinfo and ('\n     ' .. m.rinfo) or '')))
         end
         f:close()
     end)
@@ -1494,9 +1501,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v60), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v61), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v60), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v61), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
