@@ -60,7 +60,10 @@ html,body{margin:0;background:#000;overflow:hidden;touch-action:none;-webkit-use
 <script>
 (function(){
 const S={page:1,f:{},kn:{},enc:[0,0,0,0,0],gm:100,m:100,xf:0,cmd:''};
-let layEls=[],laySel=[],layInternal=false;
+let layEls=[],laySel=[],layInternal=false,haveSelX=false;   // laySel: keys "101" or cells "4001.1.5"
+function selHas(k){if(!k)return false;if(laySel.indexOf(k)>=0)return true;
+  let p=k;while(p.indexOf('.')>=0){p=p.slice(0,p.lastIndexOf('.'));if(laySel.indexOf(p)>=0)return true;}   // whole fixture selected
+  const pre=k+'.';return laySel.some(x=>x.indexOf(pre)===0);}                                                 // element = fixture, some cells selected
 let layDir={right:true,down:true};
 let laySelMode='lin';try{laySelMode=localStorage.getItem('ma3wing.selmode')||'lin';}catch(e){}
 const stage=document.getElementById('stage');
@@ -142,7 +145,8 @@ function feedback(line){
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
   if(/^LAY/.test(p[1]||'')){layoutFeedback(p[1],p[2]||'');return;}
   if(p[1]==='KEYS'){maTyped=(p[2]==='ok');return;}
-  if(p[1]==='SEL'){laySel=(p[2]||'').split(',').filter(Boolean).map(Number);paintLaySel();return;}   // MA's real selection (plugin v17)
+  if(p[1]==='SEL'){if(!haveSelX){laySel=(p[2]||'').split(',').filter(Boolean);paintLaySel();}return;}
+  if(p[1]==='SELX'){haveSelX=true;laySel=(p[2]||'').split(',').filter(Boolean);paintLaySel();return;}   // v55: exact cells (4001.1.5)   // MA's real selection (plugin v17)
   if(p[1]==='CMDLINE')return;   // the command line lives on the iPad
   if(touching>0)return;
   const m=/Page(\d+)\/Fader(\d+)$/.exec(p[1]||'');const v=parseFloat(p[2]);
@@ -840,7 +844,7 @@ function setAttr(main,fn){fn=String(fn||'');if(!fn||fn===main)return main;return
 function applyToType(t,attr,dmx){
   const cmd='Attribute "'+attr+'" At Absolute Decimal24 '+dmx;
   if(GT.n<=1||!t.fids||!t.fids.length){cmdSend(cmd);return;}
-  const all=laySel.length?laySel:[].concat(...GT.types.filter(Boolean).map(x=>x.fids||[]));
+  const all=laySel.length?[...new Set(laySel.map(k=>parseInt(k,10)).filter(n=>!isNaN(n)))]:[].concat(...GT.types.filter(Boolean).map(x=>x.fids||[]));
   layInternal=true;
   cmdSend('ClearSelection ; Fixture '+fixList(t.fids)+' ; '+cmd+' ; ClearSelection ; Fixture '+fixList(all));
   layInternal=false;
@@ -1097,12 +1101,14 @@ function objTap(obj,apply){
 function layEl(parent,html,style){const d=el('div',style,parent,html);d.className='k';d.style.pointerEvents='none';
   d.style.display='flex';d.style.flexDirection='column';d.style.alignItems='center';d.style.justifyContent='center';d.style.textAlign='center';d.style.boxSizing='border-box';return d;}
 // selection frame without outline/filter (Safari draws those badly on the scaled page)
-function paintLaySel(){layEls.forEach(o=>{if(o.fid===null)return;const on=laySel.indexOf(o.fid)>=0;
+function paintLaySel(){layEls.forEach(o=>{if(o.fid===null)return;const on=selHas(o.key);
   if(o.base===undefined)o.base={bc:o.b.style.borderColor,bs:o.b.style.boxShadow,col:o.b.style.color};
   o.b.style.borderColor=on?'#ffc71a':o.base.bc;
   o.b.style.boxShadow=on?'0 0 0 3px #ffc71a'+(o.base.bs?', '+o.base.bs:''):o.base.bs;
   o.b.style.color=on?'#ffc71a':o.base.col;});}
 function fixList(ids){   // keeps the selection order, folds consecutive numbers: 101 Thru 106 + 111
+  if(ids.some(x=>String(x).indexOf('.')>=0))return ids.join(' + ');   // cells (4001.1.5): list as they are
+  ids=ids.map(Number);
   const out=[];let i=0;
   while(i<ids.length){let j=i;while(j+1<ids.length&&ids[j+1]===ids[j]+1)j++;
     out.push(j>i?ids[i]+' Thru '+ids[j]:String(ids[i]));i=j+1;}
@@ -1111,7 +1117,7 @@ function fixList(ids){   // keeps the selection order, folds consecutive numbers
 // Selection Mode like MA's layout view: Linear (selection order on the X axis) or 2D Grid
 // (each fixture goes to the selection-grid cell matching its place in the layout: Grid x/y before it)
 function gridCells(ids){
-  const pos={};layEls.forEach(o=>{if(o.fid!==null&&ids.indexOf(o.fid)>=0&&!pos[o.fid])pos[o.fid]={x:o.x+o.w/2,y:o.y+o.h/2,s:Math.min(o.w,o.h)};});
+  const pos={};layEls.forEach(o=>{if(o.key&&ids.indexOf(o.key)>=0&&!pos[o.key])pos[o.key]={x:o.x+o.w/2,y:o.y+o.h/2,s:Math.min(o.w,o.h)};});
   const pts=Object.values(pos);if(!pts.length)return {};
   const tol=Math.max(4,Math.min(...pts.map(p=>p.s))*0.5);
   const axis=k=>{const v=[...new Set(pts.map(p=>p[k]))].sort((a,b)=>a-b),cols=[];v.forEach(x=>{if(!cols.length||x-cols[cols.length-1][0]>tol)cols.push([x]);else cols[cols.length-1].push(x);});
@@ -1170,13 +1176,13 @@ function resetLayZoom(){LAYZ[curLay]={z:1,x:0,y:0};applyLayZoom();}
       ys.forEach(y=>{if(!rows.length||y-rows[rows.length-1][rows[rows.length-1].length-1]>tol)rows.push([y]);else rows[rows.length-1].push(y);});
       const rowOf=o=>rows.findIndex(r=>r.indexOf(o.y+o.h/2)>=0);
       hit.sort((u,v)=>(down?rowOf(u)-rowOf(v):rowOf(v)-rowOf(u))||(right?u.x-v.x:v.x-u.x));
-      let added=0;hit.forEach(o=>{if(laySel.indexOf(o.fid)<0){laySel.push(o.fid);added++;}});
+      let added=0;hit.forEach(o=>{if(o.key&&laySel.indexOf(o.key)<0){laySel.push(o.key);added++;}});
       if(added){vib();sendLaySel();}
       return;}
     const q=inner(p),o=layHit(q.x,q.y);if(!o||!o.addr)return;vib();
     if(S.cmd.trim()){layTap(o.addr);return;}               // e.g. Store / At pending -> finish with the element
     if(o.fid===null){layTap(o.addr);return;}                // groups, macros ... call the object
-    const i=laySel.indexOf(o.fid);if(i>=0)laySel.splice(i,1);else laySel.push(o.fid);
+    const i=laySel.indexOf(o.key);if(i>=0)laySel.splice(i,1);else laySel.push(o.key);
     sendLaySel();};
   layCanvas.addEventListener('pointerup',end);layCanvas.addEventListener('pointercancel',end);
 })();
@@ -1312,7 +1318,8 @@ function renderViews(){
       'position:absolute;left:'+(cx-w/2)+'px;top:'+(cy-h/2)+'px;width:'+w+'px;height:'+h+'px;padding:1px;font-size:'+fs+'px;line-height:1.1'+
       (e.col?';background:'+shade(e.col,0.45)+';box-shadow:inset 0 2px 0 '+e.col:(isMA()&&/^Fixture/i.test(e.addr)?';background:#000;border:2px solid #d8d8d8;border-radius:1px':''))+(e.addr?'':';opacity:0.6'));
     b.title=e.addr;
-    layEls.push({x:cx-w/2,y:cy-h/2,w:w,h:h,addr:e.addr,fid:num?+num:null,b:b});
+    const keyM=/^Fixture\s+([\d.]+)/i.exec(e.addr||'');
+    layEls.push({x:cx-w/2,y:cy-h/2,w:w,h:h,addr:e.addr,fid:num?+num:null,key:keyM?keyM[1].replace(/\.$/,''):null,b:b});
   });
   paintLaySel();paintLive();paintLiveK();liveReq();
 }

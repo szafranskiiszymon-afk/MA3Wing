@@ -176,12 +176,14 @@ end
 -- numery zaznaczonych urzadzen (w kolejnosci zaznaczenia), np. "101,102,121"
 local function selectionList()
     local ids, seen = {}, {}
+    local subs = {}                                -- v55: dokladne komorki (np. 4001.1.5) dla pikseli w layoutach
     local ok, idx = pcall(SelectionFirst)
     local guard = 0
     while ok and idx ~= nil and guard < 3000 do
         guard = guard + 1
         local oks, sub = pcall(GetSubfixture, idx)
         if oks and sub ~= nil then
+            if #subs < 4000 then local oka, a0 = pcall(function() return sub:ToAddr() end); local a = (oka and type(a0) == 'string' and a0 or ''):gsub('^%a+%s+', ''); if a ~= '' then subs[#subs + 1] = a end end
             local fid = tonumber(prop(sub, 'fid'))
             if fid == nil then
                 local fx = prop(sub, 'fixture')
@@ -191,7 +193,7 @@ local function selectionList()
         end
         ok, idx = pcall(SelectionNext, idx)
     end
-    return table.concat(ids, ',')
+    return table.concat(ids, ',') .. '#' .. table.concat(subs, ',')
 end
 local function attrsOf(sf, onlyGroups)
     local list = {}
@@ -702,7 +704,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v54): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v55): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +815,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v54): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v55): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1132,7 +1134,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
-    if sel ~= nil then put('SEL', sel) end
+    if sel ~= nil then local a, b = sel:match('^([^#]*)#?(.*)$'); put('SEL', a or ''); put('SELX', b or '') end
     if types ~= nil then
         put('TYPEN', #types)
         for i, t in ipairs(types) do
@@ -1413,9 +1415,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v54), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v55), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v54), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v55), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
