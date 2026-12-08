@@ -1109,7 +1109,7 @@ function paintLaySel(){layEls.forEach(o=>{if(o.fid===null)return;const on=selHas
   o.b.style.boxShadow=on?'0 0 0 3px #ffc71a'+(o.base.bs?', '+o.base.bs:''):o.base.bs;
   o.b.style.color=on?'#ffc71a':o.base.col;});}
 function fixList(ids){   // keeps the selection order, folds consecutive numbers: 101 Thru 106 + 111
-  if(ids.some(x=>String(x).indexOf('.')>=0))return ids.join(' + ');   // cells (4001.1.5): list as they are
+  if(ids.some(x=>String(x).indexOf('.')>=0))return ids.join(' + Fixture ');   // cells (4001.1.5): MA needs the keyword before every cell ("+ 4001.1.2" alone -> object not found)
   ids=ids.map(Number);
   const out=[];let i=0;
   while(i<ids.length){let j=i;while(j+1<ids.length&&ids[j+1]===ids[j]+1)j++;
