@@ -702,7 +702,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v48): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v49): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -813,7 +813,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v48): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v49): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -897,6 +897,134 @@ local function cmdqTick()
     end
     cmdqLast = maxSeq      -- przy starcie wtyczki: tylko zapamietaj, nie wykonuj starych
 end
+-- ===== v49: LIVE - jak swieca urzadzenia w layoucie (jasnosc + kolor z wyjscia DMX) =====
+-- iPad prosi: "seq|nrLayoutu" (0 = wylacz) przez MA3Wing-live.txt albo zmienna MA3W_LIVE
+local LIVEL, liveLay, liveMap, liveMsg, liveDump = {}, 0, nil, '', false
+local LIVE_ATTR = {Dimmer = 'dim', ColorRGB_R = 'r', ColorRGB_G = 'g', ColorRGB_B = 'b', ColorAdd_R = 'r', ColorAdd_G = 'g', ColorAdd_B = 'b',
+    ColorRGB_C = 'c', ColorRGB_M = 'm', ColorRGB_Y = 'y', ColorSub_C = 'c', ColorSub_M = 'm', ColorSub_Y = 'y', ColorAdd_W = 'w', ColorRGB_W = 'w', Color1 = 'wheel'}
+local function livePropNum(h, names)
+    for _, n in ipairs(names) do
+        local v = prop(h, n)
+        if v ~= nil and type(v) ~= 'userdata' then local x = tonumber(tostring(v):match('%d+')); if x then return x end end
+    end
+    return nil
+end
+local function livePatch(h)
+    for _ = 1, 4 do
+        if h == nil then return nil end
+        local p = prop(h, 'patch')
+        local u, a = tostring(p or ''):match('^(%d+)%.(%d+)$')
+        if u then return (tonumber(u) - 1) * 512 + tonumber(a) end
+        local ok, par = pcall(function() return h:Parent() end)
+        h = ok and par or nil
+    end
+    return nil
+end
+local function liveBuild(no)
+    local map, n = {}, 0
+    local ok, l = pcall(ObjectList, 'Layout ' .. no)
+    local lay = ok and type(l) == 'table' and l[1] or nil
+    if not lay then liveMsg = 'brak layoutu ' .. no; return map end
+    for _, e in ipairs(children(lay)) do
+        local obj = prop(e, 'object')
+        if obj ~= nil and type(obj) ~= 'string' and type(obj) ~= 'number' and n < 400 then
+            local fid = tonumber(prop(obj, 'fid'))
+            local sf = tonumber(prop(obj, 'subfixtureindex')) or (fid and sfOfFid(fid))
+            local base = livePatch(obj)
+            if fid and sf and base and not map[fid] then
+                local m = {sf = sf}
+                local okc, chans = pcall(GetUIChannels, sf)
+                if okc and type(chans) == 'table' then
+                    for _, ui in ipairs(chans) do
+                        local oka, a = pcall(GetAttributeByUIChannel, ui)
+                        local key = oka and a and LIVE_ATTR[tostring(prop(a, 'name'))] or nil
+                        if key and not m[key] then
+                            local lc = logicalChannel(ui)
+                            local okp, dc = pcall(function() return lc:Parent() end)
+                            local off = okp and dc and livePropNum(dc, {'offset', 'dmxoffset', 'coarse'}) or nil
+                            if not liveDump and okp and dc then
+                                liveDump = true
+                                pcall(function()
+                                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'w')
+                                    if not f then return end
+                                    f:write('fixture ', tostring(fid), ' patch ', tostring(prop(obj, 'patch')), ' sf ', tostring(sf), ' attr ', tostring(prop(a, 'name')), '\n')
+                                    local okn, cnt = pcall(function() return dc:PropertyCount() end)
+                                    for i = 0, (okn and cnt or 0) - 1 do
+                                        local nm = dc:PropertyName(i); f:write(nm, ' = ', tostring(dc:Get(nm)), '\n')
+                                    end
+                                    local u = GetDMXUniverse and GetDMXUniverse(1) or nil
+                                    f:write('GetDMXUniverse(1): ', type(u), ' ', tostring(u and #u), '\n')
+                                    f:close()
+                                end)
+                            end
+                            if off then m[key] = base + off - 1 end
+                        end
+                    end
+                end
+                if m.dim or m.r or m.c or m.wheel then map[fid] = m; n = n + 1 end
+            end
+        end
+    end
+    liveMsg = n .. ' urzadzen'
+    return map
+end
+local function liveCompute()
+    if liveLay == 0 then return nil end
+    if liveMap == nil then liveMap = liveBuild(liveLay) end
+    local uni, out = {}, {}
+    local function dmx(abs)
+        if not abs then return nil end
+        local u, a = math.floor((abs - 1) / 512) + 1, (abs - 1) % 512 + 1
+        if uni[u] == nil then
+            local ok, t = pcall(GetDMXUniverse, u)
+            uni[u] = (ok and type(t) == 'table') and t or false
+        end
+        return uni[u] and tonumber(uni[u][a]) or nil
+    end
+    local fids = {}
+    for fid in pairs(liveMap) do fids[#fids + 1] = fid end
+    table.sort(fids)
+    local anyDmx = false
+    for _, fid in ipairs(fids) do
+        local m = liveMap[fid]
+        local d = dmx(m.dim)
+        if d then anyDmx = true end
+        local r, g, b = dmx(m.r), dmx(m.g), dmx(m.b)
+        if not (r or g or b) and (m.c or m.m or m.y) then
+            local c, mm, y = dmx(m.c) or 0, dmx(m.m) or 0, dmx(m.y) or 0
+            r, g, b = 255 - c, 255 - mm, 255 - y
+        end
+        local col = ''
+        if r or g or b then
+            local w = dmx(m.w) or 0
+            r, g, b = math.min(255, (r or 0) + w * 0.6), math.min(255, (g or 0) + w * 0.6), math.min(255, (b or 0) + w * 0.6)
+            col = string.format('%02x%02x%02x', math.floor(r), math.floor(g), math.floor(b))
+        elseif m.wheel then
+            local v = dmx(m.wheel)
+            if v then local _, _, rgb = slotFor(m.sf, 'Color1', math.floor(v * 65793)); col = rgb or '' end
+        end
+        local inten = d and math.floor(d / 255 * 50 + 0.5) * 2 or ((r or g or b) and 100 or 0)
+        out[#out + 1] = fid .. ':' .. inten .. ':' .. col
+    end
+    if not anyDmx and #fids > 0 and next(uni) ~= nil then
+        local allFalse = true
+        for _, t in pairs(uni) do if t then allFalse = false end end
+        if allFalse then liveMsg = 'MA nie daje dostepu do wyjscia DMX (onPC bez parametrow?)' end
+    end
+    return table.concat(out, ';')
+end
+local lastLiveT = nil
+local function liveFeed(t)
+    if t == nil or t == '' or t == lastLiveT then return end
+    lastLiveT = t
+    local no = tonumber(t:match('|(%d+)')) or 0
+    if no ~= liveLay then liveLay, liveMap = no, nil end
+end
+local function liveTick()
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-live.txt', 'r')
+    if f then local t = f:read('*a') or ''; f:close(); liveFeed(t) end
+end
 local lastMirror = nil
 -- konsola: linia komend i Esc z iPada przychodza jako zmienne uzytkownika (SetUserVariable przez OSC)
 local function userVar(n)
@@ -912,6 +1040,8 @@ local function varTick()
         if lastVarEsc ~= nil then local k = clearKey or 'Escape'; pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k) end
         lastVarEsc = e
     end
+    local lv = userVar('MA3W_LIVE')
+    if lv ~= nil then liveFeed(pdec(lv)) end
     local sv = userVar('MA3W_SEQ')
     if sv ~= nil then seqFeed(pdec(sv)) end
     local fv = userVar('MA3W_ENCFN')
@@ -951,6 +1081,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
+    for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
     if sel ~= nil then put('SEL', sel) end
@@ -1234,9 +1365,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v48), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v49), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v48), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v49), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1257,7 +1388,7 @@ local function run()
             local s = selectionList()
             if s ~= sel then sel, changed = s, true; types = selectionTypes() end
         end
-        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick(); cmdqTick() end
+        if not net then mirrorTick(); escTick(); encTick(); fnTick(); seqTick(); liveTick(); cmdqTick() end
         varTick()
         cmd = cmdLine()
         if cmd ~= lastCmd then lastCmd, changed = cmd, true end
@@ -1279,6 +1410,13 @@ local function run()
             local okq, sl, ssig = pcall(seqBuild)
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
+        if liveLay ~= 0 and tick % 3 == 0 then        -- v49: LIVE ~3x/s, tylko gdy iPad patrzy na layout
+            local okl, lv = pcall(liveCompute)
+            if okl and lv then
+                local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
+                if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) then LIVEL = nl; changed = true end
+            elseif not okl then say('LIVE: ' .. tostring(lv)) end
+        elseif liveLay == 0 and #LIVEL > 0 then LIVEL = {}; changed = true end
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
             if esig ~= lastExecSig then execs, lastExecSig, changed = e, esig, true end

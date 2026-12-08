@@ -114,7 +114,7 @@ function connect(){
   const gen=++wsGen;
   try{ws=new WebSocket(url);}catch(e){setTimeout(connect,2000);return;}
   const me=ws;
-  ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();};
+  ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();setTimeout(()=>{try{LIVE.sent='';liveReq(true);}catch(e){}},300);};
   ws.onclose=()=>{if(gen!==wsGen)return;wsOk=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(()=>{if(gen===wsGen)connect();},1500);};
   ws.onerror=()=>{try{me.close()}catch(e){}};
   ws.onmessage=e=>{if(gen!==wsGen)return;String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
@@ -136,6 +136,7 @@ function feedback(line){
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
+  if(p[1]==='LIVE'||p[1]==='LIVEMSG'){liveFeedback(p[1],p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
@@ -994,6 +995,7 @@ const layTabs=el('div','display:flex;gap:4px;flex:1;min-width:0;overflow:hidden'
 const layNextK=key(layHead,'▶','height:34px;width:34px;flex:none',()=>{if(VSEL==='B'){stepLay(1);return;}if(layFirst+7<layList.filter(n=>VHIDE.indexOf(n)<0).length){layFirst++;renderViews();}});
 // ---- choosing a view: S = old tabs, A = list on the left, B = one button with a drop-down, C = strip with thumbnails
 const VSEL='S';   // views chosen in the top bar; "Edytuj" picks which views are in it
+const liveK=key(layHead,'','height:34px;width:74px;flex:none;font-size:11px',()=>{LIVE.on=!LIVE.on;try{localStorage.setItem('ma3wing.live',LIVE.on?'1':'0')}catch(e){}liveReq(true);paintLive();paintLiveK();});
 const vlEditK=key(layHead,'Edytuj','height:34px;width:64px;flex:none;font-size:11px',()=>{vlEdit=!vlEdit;vEdit=null;renderViews();});
 let layDD=false;
 // ---- variant A: list of views; "Edytuj" chooses which views are on the list (like the group/preset panel)
@@ -1240,6 +1242,26 @@ function renderEditor(){
     else{b.style.background='#1e1e21';b.style.opacity='0.7';}
   });
 }
+// ===== Na żywo: layout pokazuje, jak świecą urządzenia (wtyczka v49: LIVE = "nrLayoutu#fid:jasnosc:rrggbb;...") =====
+const LIVE={on:true,lay:0,map:{},msg:'',seq:0,sent:''};try{LIVE.on=localStorage.getItem('ma3wing.live')!=='0';}catch(e){}
+function paintLiveK(){liveK.innerHTML='Na żywo'+(LIVE.on?'<br><span class="sub">'+(LIVE.msg?esc(LIVE.msg).slice(0,18):'wł.')+'</span>':'<br><span class="sub">wył.</span>');
+  liveK.style.background=LIVE.on?'#30d158':'';liveK.style.color=LIVE.on?'#04210d':'';liveK.style.lineHeight='1.1';}
+function liveReq(force){const want=(LIVE.on&&curTab==='Views'&&!document.hidden&&curLay!=null)?curLay:0;const key=String(want);
+  if(!force&&key===LIVE.sent)return;LIVE.sent=key;if(!wsOk)return;LIVE.seq++;try{ws.send('!live\t-\t'+LIVE.seq+'|'+want);}catch(e){}}
+function liveFeedback(k,v){
+  if(k==='LIVEMSG'){LIVE.msg=v;paintLiveK();return;}
+  const i=v.indexOf('#');LIVE.lay=+v.slice(0,i)||0;LIVE.map={};
+  v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0])LIVE.map[+q[0]]={i:+q[1]||0,c:q[2]||''};});
+  paintLive();}
+function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;
+  layEls.forEach(o=>{if(o.fid===null)return;const L=on?LIVE.map[o.fid]:null;
+    if(!o.lv){if(!L)return;o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit',null);o.b.insertBefore(o.lv,o.b.firstChild);
+      o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});}
+    if(!L||!L.i){o.lv.style.opacity='0';o.b.style.textShadow='';return;}
+    o.b.style.textShadow='0 0 3px #000,0 1px 2px #000';
+    const c=/^[0-9a-f]{6}$/i.test(L.c)?'#'+L.c:'#ffffff';
+    o.lv.style.background=c;o.lv.style.opacity=String(Math.min(1,0.15+L.i/100*0.85));o.lv.style.boxShadow='0 0 '+Math.round(4+L.i/8)+'px '+c;});}
+document.addEventListener('visibilitychange',()=>liveReq());
 function renderViews(){
   layTabs.innerHTML='';
   if(curLay===null||layList.indexOf(curLay)<0){let saved=null;try{saved=+localStorage.getItem('ma3wing.curview');}catch(e){}
@@ -1292,7 +1314,7 @@ function renderViews(){
     b.title=e.addr;
     layEls.push({x:cx-w/2,y:cy-h/2,w:w,h:h,addr:e.addr,fid:num?+num:null,b:b});
   });
-  paintLaySel();
+  paintLaySel();paintLive();paintLiveK();liveReq();
 }
 
 // ===== Shapers special dialog (framing blades: BladeNA / BladeNB / BladeNRot, ShaperRot) =====
@@ -1699,7 +1721,7 @@ function openSettings(){
   key(fr,'Zapisz i połącz','height:44px;flex:2;background:#1f7a3c;color:#fff',()=>{
     try{window.webkit.messageHandlers.ma.postMessage('!config\t'+JSON.stringify(c));}catch(e){}w.remove();});
 }
-function showTab(t){
+function showTab(t){setTimeout(()=>{try{liveReq()}catch(e){}},0);
   curTab=t;poolPage=0;
   const wing=t==='Wing',lay=t==='Views';
   ex.style.display=wing?'flex':'none';ms.style.display=wing?'flex':'none';
