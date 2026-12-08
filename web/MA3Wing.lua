@@ -548,6 +548,30 @@ local function addrOf(h)
     return ''
 end
 local layoutDumped = false
+-- v58: czy urzadzenie ma adres DMX (wlasny albo lampy-rodzica dla instancji); nil = nie wiadomo
+local layHandle = {}
+local function layPatched(h, addr)
+    if h == nil and addr ~= '' then
+        h = layHandle[addr]
+        if h == nil then
+            local ok, l = pcall(ObjectList, addr)
+            if ok and type(l) == 'table' and l[1] ~= nil then h = l[1]; layHandle[addr] = h else layHandle[addr] = false end
+        end
+        if h == false then return nil end
+    end
+    if h == nil then return nil end
+    local seen = false
+    for _ = 1, 4 do
+        if h == nil then break end
+        local okp, p = pcall(function() return h:Get('Patch') end)
+        if not okp or p == nil then okp, p = pcall(function() return h.patch end) end
+        if okp and p ~= nil then seen = true; if tostring(p):match('%d+%.%d+') then return true end end
+        local ok, par = pcall(function() return h:Parent() end)
+        h = ok and par or nil
+    end
+    if seen then return false end
+    return nil
+end
 local layDumpN = 0
 local layoutCount, elementCount = 0, 0
 local function layoutScan()
@@ -615,7 +639,9 @@ local function layoutScan()
                     local col = appearanceColor(e)
                     if col == '' and obj ~= nil then col = appearanceColor(obj) end
                     en = en + 1
-                    put('LAYEL' .. no .. '.' .. en, string.format('%g|%g|%g|%g|%s|%s|%s', x, y, w, hh, clean(label), clean(addr), col))
+                    local np = ''
+                    if addr:match('^Fixture ') then local okp, pt = pcall(layPatched, obj, addr); if okp and pt == false then np = '|np' end end
+                    put('LAYEL' .. no .. '.' .. en, string.format('%g|%g|%g|%g|%s|%s|%s', x, y, w, hh, clean(label), clean(addr), col) .. np)
                 end
             end
             put('LAYN' .. no, tostring(en))
@@ -730,7 +756,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v57): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v58): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -841,7 +867,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v57): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v58): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1441,9 +1467,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v57), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v58), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v57), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v58), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}

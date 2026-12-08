@@ -968,7 +968,7 @@ function layoutFeedback(k,v){
   else if((m=/^LAYEL(\d+)\.(\d+)$/.exec(k))){const L=LAYS[m[1]]||(LAYS[m[1]]={name:'',col:'',els:[]});const q=v.split('|');
     // MA sends negative positions as unsigned 16-bit (e.g. -430 -> 65106)
     const s16=v=>{v=+v||0;return v>32767?v-65536:v;};
-    L.els[+m[2]-1]={x:s16(q[0]),y:s16(q[1]),w:+q[2]||1,h:+q[3]||1,label:q[4]||'',addr:q[5]||'',col:/^#[0-9a-f]{6}$/i.test(q[6]||'')?q[6]:''};}
+    L.els[+m[2]-1]={x:s16(q[0]),y:s16(q[1]),w:+q[2]||1,h:+q[3]||1,label:q[4]||'',addr:q[5]||'',col:/^#[0-9a-f]{6}$/i.test(q[6]||'')?q[6]:'',np:q[7]==='np'};}   // np: fixture without DMX address
   else if((m=/^LAY(\d+)$/.exec(k))){const L=LAYS[m[1]]||(LAYS[m[1]]={name:'',col:'',els:[]});const q=v.split('|');L.name=q[0]||'';L.col=q[1]||'';}
   clearTimeout(layTimer);layTimer=setTimeout(()=>{if(curTab==='Views')renderViews();},120);
 }
@@ -1318,8 +1318,8 @@ function renderViews(){
     const num=(/^Fixture\s+(\d+)/i.exec(e.addr)||[])[1];
     const b=layEl(layInner,(num&&h>=34?'<span class="sub" style="font-size:'+Math.max(8,fs-2)+'px">'+num+'</span>':'')+'<span class="nm" style="white-space:normal">'+esc(e.label||'')+'</span>',
       'position:absolute;left:'+(cx-w/2)+'px;top:'+(cy-h/2)+'px;width:'+w+'px;height:'+h+'px;padding:1px;font-size:'+fs+'px;line-height:1.1'+
-      (e.col?';background:'+shade(e.col,0.45)+';box-shadow:inset 0 2px 0 '+e.col:(isMA()&&/^Fixture/i.test(e.addr)?';background:#000;border:2px solid #d8d8d8;border-radius:1px':''))+(e.addr?'':';opacity:0.6'));
-    b.title=e.addr;
+      (e.col?';background:'+shade(e.col,0.45)+';box-shadow:inset 0 2px 0 '+e.col:(isMA()&&/^Fixture/i.test(e.addr)?';background:#000;border:2px solid '+(e.np?'#5a5a5e':'#d8d8d8')+';border-radius:1px':''))+(e.addr?'':';opacity:0.6')+(e.np?';color:#6e6e73;background:#161618':''));
+    b.title=e.addr+(e.np?' (bez adresu DMX)':'');
     const keyM=/^Fixture\s+([\d.]+)/i.exec(e.addr||'');
     layEls.push({x:cx-w/2,y:cy-h/2,w:w,h:h,addr:e.addr,fid:num?+num:null,key:keyM?keyM[1].replace(/\.$/,''):null,b:b});
   });
