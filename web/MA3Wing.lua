@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v66): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v67): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v66): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v67): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1156,6 +1156,7 @@ local function liveBuild(no)
     end)
     return map
 end
+local liveN = 0
 local function liveCompute()
     if liveLay == 0 then return nil end
     if liveMap == nil then liveMap = liveBuild(liveLay) end
@@ -1205,6 +1206,7 @@ local function liveCompute()
         for _, t in pairs(uni) do if t then allFalse = false end end
         if allFalse then liveMsg = 'MA nie daje dostepu do wyjscia DMX (onPC bez parametrow?)' end
     end
+    liveN = #out
     return table.concat(out, ';')
 end
 local lastLiveT = nil
@@ -1559,9 +1561,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v66), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v67), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v66), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v67), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1605,7 +1607,7 @@ local function run()
             local okq, sl, ssig = pcall(seqBuild)
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
-        if liveLay ~= 0 and tick % 3 == 0 then        -- v49: LIVE ~3x/s, tylko gdy iPad patrzy na layout
+        if liveLay ~= 0 and tick % ((liveN or 0) > 200 and 3 or 2) == 0 then   -- v67: LIVE ~5x/s (duze layouty ~3x/s), tylko gdy iPad patrzy na layout
             local okl, lv = pcall(liveCompute)
             if okl and lv then
                 local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
