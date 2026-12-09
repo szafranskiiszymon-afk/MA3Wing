@@ -164,8 +164,9 @@ function feedback(line){
   if(p[1]==='CMDLINE')return;   // the command line lives on the iPad
   if(touching>0)return;
   const m=/Page(\d+)\/Fader(\d+)$/.exec(p[1]||'');const v=parseFloat(p[2]);
-  if(!m||isNaN(v)||+m[1]!==S.page)return;
+  if(!m||isNaN(v))return;
   const n=+m[2],val=clamp(v);
+  if(+m[1]!==S.page){const g=PGV[+m[1]]||(PGV[+m[1]]={f:{},kn:{}});if(n>=300)g.kn[n]=val;else g.f[n]=val;return;}   // other page: remember for later
   if(n>=300)S.kn[n]=val;else S.f[n]=val;
   scheduleRedraw();
 }
@@ -426,7 +427,7 @@ function pad(kind,v){
     if(v==='Off'&&/^off$/i.test(last)){S.cmd='';osc('Off Off = czyści linię komend');showCmd();return;}
     if(idx>=0){words[words.length-1]=chain[(idx+1)%chain.length];S.cmd=words.join(' ')+' ';osc(v+' ×'+(idx+2)+' = '+words[words.length-1]);showCmd();return;}
     const t=(c&&!/ $/.test(c)?' ':'')+v+' ';typeText(t);S.cmd=c+t;}
-  else if(kind==='dir')cmdSend(v);
+  else if(kind==='dir'){if(v==='Page +')goPage(S.page+1);else if(v==='Page -')goPage(S.page-1);else cmdSend(v);}   // MA has no "Page +" command
   else if(kind==='please'){if(c.trim()){typeKey('{ESC}');const full=c.trim()+storeSfx(c.trim());cmdSend(full);afterStore(full);}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
   else if(kind==='clear'){if(c){typeKey('{ESC}');S.cmd='';}else cmdSend('Clear');}
   else if(kind==='oops'){if(c){const m=/(\S+\s*)$/.exec(c);const n=m?m[1].length:1;typeKey('{BS '+n+'}');S.cmd=c.slice(0,c.length-n);}else cmdSend('Oops');}
@@ -445,9 +446,13 @@ const top=el('div','height:40px;display:flex;align-items:center;gap:10px',stage)
 dotEl=el('span','width:10px;height:10px;border-radius:50%;background:#ff453a;flex:none',top);
 hostEl=el('span','color:#a1a1a6;flex:none;min-width:150px',top,'łączenie…');hostEl.className='mono';
 const redrawAll=[];
-key(top,'◀','width:40px;height:34px;flex:none',()=>{S.page=Math.max(1,S.page-1);S.f={};S.kn={};pageEl.textContent='Page '+S.page;redrawAll.forEach(f=>f());showCmd();cmdSend('Page '+S.page);});
+// fader/knob values of every page are remembered (MA only resends what changed, so returning to a page must restore them)
+const PGV={};
+function goPage(n){n=Math.max(1,n);PGV[S.page]={f:S.f,kn:S.kn};S.page=n;const g=PGV[n]||{f:{},kn:{}};S.f=Object.assign({},g.f);S.kn=Object.assign({},g.kn);
+  pageEl.textContent='Page '+S.page;redrawAll.forEach(f=>f());showCmd();cmdSend('Page '+S.page);}
+key(top,'◀','width:40px;height:34px;flex:none',()=>goPage(S.page-1));
 pageEl=el('span','font:700 15px ui-monospace,Menlo,monospace;color:#ffc71a;width:72px;text-align:center;flex:none',top,'Page 1');
-key(top,'▶','width:40px;height:34px;flex:none',()=>{S.page++;S.f={};S.kn={};pageEl.textContent='Page '+S.page;redrawAll.forEach(f=>f());showCmd();cmdSend('Page '+S.page);});
+key(top,'▶','width:40px;height:34px;flex:none',()=>goPage(S.page+1));
 const tabBar=el('div','display:flex;gap:4px;flex:none',top);
 let theme='ma';try{theme=localStorage.getItem('ma3wing.theme')||'ma';}catch(e){}
 function isMA(){return theme==='ma';}
