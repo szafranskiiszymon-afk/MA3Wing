@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v70): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v71): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v70): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v71): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1287,6 +1287,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
+    for _, kv in ipairs(MSL) do put(kv[1], kv[2]) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
@@ -1537,6 +1538,58 @@ local function netSend(L)
     return sent
 end
 
+-- v71: fadery sekcji Master = specjalne egzekutory profilu (SpecialExecutorPages -> strona 1);
+-- dwa pierwsze z ustawionym FADER to "Master" i "X-Fade" konsoli. Wysylamy: MSF1/MSF2 = nazwa|adres|wartosc
+MSL = {}
+local MS_POOL = {MasterSelected = 1, MasterGrand = 2, MasterSpeed = 3, MasterPlayback = 4, MasterTiming = 5}
+local msHandles = {}
+local function msScan()
+    local okp, prof = pcall(CurrentProfile)
+    if not okp or not prof then return {} end
+    local okq, pages = pcall(function() return prof:Ptr(Enums.UserProfileChildIndex.SpecialExecutorPages + 1) end)
+    if not okq or not pages then okq, pages = pcall(function() return prof:Ptr(7) end) end
+    if not okq or not pages then return {} end
+    local okg, page = pcall(function() return pages:Ptr(1) end)
+    if not okg or not page then return {} end
+    local out, k = {}, 0
+    local okc, cnt = pcall(function() return page:Count() end)
+    for i = 1, math.min(tonumber(okc and cnt) or 0, 40) do
+        local oki, se = pcall(function() return page:Ptr(i) end)
+        if oki and se then
+            local okf, fd = pcall(function() return se:Get('Fader', Enums.Roles.Display) end)
+            fd = okf and tostring(fd or '') or ''
+            if fd ~= '' and fd ~= 'None' then
+                local okd, dn = pcall(function() return se:Get('Name', Enums.Roles.Display) end)
+                dn = okd and tostring(dn or '') or ''
+                local cls, no, nm = dn:match(':%s*(%a+)%s+(%d+)%s+\'(.*)\'')
+                local pool = cls and MS_POOL[cls]
+                if pool then
+                    k = k + 1
+                    out[k] = {name = nm, addr = 'Master ' .. pool .. '.' .. no}
+                    if k >= 2 then break end
+                end
+            end
+        end
+    end
+    return out
+end
+local msList, msTick = {}, 0
+local function msUpdate()
+    msTick = msTick + 1
+    if msTick % 4 == 1 then local ok, l = pcall(msScan); if ok then msList = l end end
+    local nl = {}
+    for i, m in ipairs(msList) do
+        local h = msHandles[m.addr]
+        if h == nil then local ok, l = pcall(ObjectList, m.addr); h = (ok and type(l) == 'table' and l[1]) or false; msHandles[m.addr] = h end
+        local v = h and tonumber((tostring(prop(h, 'normedvalue') or ''):match('[%d%.]+'))) or nil
+        nl[#nl + 1] = {'MSF' .. i, clean(m.name) .. '|' .. m.addr .. '|' .. (v and string.format('%.0f', v) or '')}
+    end
+    local a, b = {}, {}
+    for _, kv in ipairs(nl) do a[#a + 1] = kv[2] end
+    for _, kv in ipairs(MSL) do b[#b + 1] = kv[2] end
+    if table.concat(a, ';') ~= table.concat(b, ';') then MSL = nl; return true end
+    return false
+end
 -- v69: diagnostyka - gdzie MA trzyma przypisanie faderow sekcji Master (Master / X-Fade)
 local function masterDump()
     local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-masterdump.txt]], 'w')
@@ -1640,11 +1693,11 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v70), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v71), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v70), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v71), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
-    local okm, em = pcall(masterDump); if not okm then say('masterDump: ' .. tostring(em)) end
+    -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
     local lastResync, resyncInit = nil, false
@@ -1707,6 +1760,7 @@ local function run()
             LIVEL = {}
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
+        if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
             if esig ~= lastExecSig then execs, lastExecSig, changed = e, esig, true end

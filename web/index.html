@@ -153,6 +153,7 @@ function feedback(line){
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
   if(p[1]==='LIVE'||p[1]==='LIVEMSG'){liveFeedback(p[1],p[2]||'');return;}
+  if(p[1]==='MSF1'||p[1]==='MSF2'){if(typeof msfFeedback==='function')msfFeedback(+p[1].slice(3)-1,p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
   if(/^(GRP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
@@ -495,12 +496,21 @@ const mg=el('div','display:grid;grid-template-columns:repeat(2,minmax(0,1fr));ga
   else key(mg,a[0],'height:36px',()=>cmdSend(a[1]));});
 el('div','height:18px',ms);
 const mf=el('div','flex:1;display:flex;gap:8px;min-height:0',ms);
+// The two faders follow MA's master section (plugin v71: MSF1/MSF2 = name|Master x.y|value from the user's special executors).
+// Defaults until the plugin reports: Master / X-Fade of the selected sequence.
+const MSF=[];
 function masterFader(name,getK,cmd,capColor,parent){
-  const w=el('div','flex:1;display:flex;flex-direction:column;gap:4px;min-height:0',parent||mf);let lab;
-  const t=fader(w,'flex:1',34,capColor,()=>S[getK],v=>{S[getK]=v;lab.textContent=name+' '+v;cmdSend(cmd+' At '+v);});
-  lab=el('div','text-align:center;font:500 11px -apple-system,sans-serif;color:#a1a1a6',w,name+' '+S[getK]);
-  redrawAll.push(t.draw);
+  const w=el('div','flex:1;display:flex;flex-direction:column;gap:4px;min-height:0',parent||mf);
+  const m={name:name,cmd:cmd,k:getK};MSF.push(m);
+  const t=fader(w,'flex:1',34,capColor,()=>S[getK],v=>{S[getK]=v;msfLab(m);cmdSend(m.cmd+' At '+v);});
+  m.lab=el('div','text-align:center;font:500 10px/1.2 -apple-system,sans-serif;color:#a1a1a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',w,'');
+  m.t=t;msfLab(m);redrawAll.push(t.draw);
 }
+function msfLab(m){m.lab.innerHTML=esc(m.name)+'<br>'+(S[m.k]||0);}
+function msfFeedback(i,v){const m=MSF[i];if(!m)return;const q=v.split('|');
+  if(q[0])m.name=q[0];if(q[1])m.cmd=q[1];
+  if(q[2]!==''&&q[2]!=null&&!touching){S[m.k]=Math.round(+q[2])||0;m.t.draw();}
+  msfLab(m);}
 masterFader('Master','m','Master 1.1','#2e2e32');
 // X-Fade of the selected sequence (FaderCrossFade); GM sits under the Menu key
 masterFader('XFade','xf','FaderCrossFade','#3a4a6a');
