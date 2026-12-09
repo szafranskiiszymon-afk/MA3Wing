@@ -509,6 +509,8 @@ function masterFader(name,getK,cmd,capColor,parent){
 function msfLab(m){m.lab.innerHTML=esc(m.name)+'<br>'+(S[m.k]||0);}
 function msfFeedback(i,v){const m=MSF[i];if(!m)return;const q=v.split('|');
   if(q[0])m.name=q[0];if(q[1])m.cmd=q[1];
+  const c=/^#[0-9a-f]{6}$/i.test(q[3]||'')?q[3]:'';if(c!==m.col){m.col=c;   // master's appearance colour on fill + cap line
+    const fl=m.t.querySelector('.fill'),cp=m.t.querySelector('.cap');if(fl)fl.style.background=c||'';if(cp)cp.style.boxShadow=c?'inset 0 3px 0 '+c:'';}
   if(q[2]!==''&&q[2]!=null&&!touching){S[m.k]=Math.round(+q[2])||0;m.t.draw();}
   msfLab(m);}
 masterFader('Master','m','Master 1.1','#2e2e32');

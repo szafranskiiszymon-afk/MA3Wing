@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v71): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v72): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v71): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v72): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1582,7 +1582,8 @@ local function msUpdate()
         local h = msHandles[m.addr]
         if h == nil then local ok, l = pcall(ObjectList, m.addr); h = (ok and type(l) == 'table' and l[1]) or false; msHandles[m.addr] = h end
         local v = h and tonumber((tostring(prop(h, 'normedvalue') or ''):match('[%d%.]+'))) or nil
-        nl[#nl + 1] = {'MSF' .. i, clean(m.name) .. '|' .. m.addr .. '|' .. (v and string.format('%.0f', v) or '')}
+        local col = h and appearanceColor(h) or ''
+        nl[#nl + 1] = {'MSF' .. i, clean(m.name) .. '|' .. m.addr .. '|' .. (v and string.format('%.0f', v) or '') .. '|' .. col}
     end
     local a, b = {}, {}
     for _, kv in ipairs(nl) do a[#a + 1] = kv[2] end
@@ -1693,9 +1694,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v71), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v72), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v71), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v72), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
