@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v68): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v69): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v68): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v69): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1537,6 +1537,55 @@ local function netSend(L)
     return sent
 end
 
+-- v69: diagnostyka - gdzie MA trzyma przypisanie faderow sekcji Master (Master / X-Fade)
+local function masterDump()
+    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-masterdump.txt]], 'w')
+    if not f then return end
+    local function addr(h) local ok, a = pcall(function() return h:ToAddr() end); return ok and tostring(a) or '?' end
+    local function props(h, ind)
+        local okc, cnt = pcall(function() return h:PropertyCount() end)
+        if not okc or not tonumber(cnt) then return end
+        for i = 0, math.min(cnt, 60) - 1 do
+            pcall(function()
+                local nm = h:PropertyName(i)
+                local okg, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end)
+                if not okg or v == nil then okg, v = pcall(function() return h:Get(nm) end) end
+                local sv = tostring(okg and v or '?')
+                if sv ~= '' and sv ~= '?' and sv ~= 'nil' then f:write(ind, tostring(nm), ' = ', sv, '\n') end
+            end)
+        end
+    end
+    local queue, seen, n, hits = {}, {}, 0, 0
+    pcall(function() queue[#queue + 1] = {Root(), 0, 'Root'} end)
+    while #queue > 0 and n < 20000 and hits < 80 do
+        local it = table.remove(queue, 1); local h, d, path = it[1], it[2], it[3]; n = n + 1
+        if n % 400 == 0 then coroutine.yield(0.01) end
+        if h ~= nil and not seen[h] then
+            seen[h] = true
+            local cls = oscClass(h)
+            local nm = tostring(prop(h, 'name') or '')
+            local low = (cls .. ' ' .. nm):lower()
+            if low:find('master') or low:find('xfade') or low:find('crossfade') then
+                hits = hits + 1
+                f:write('=== ', path, '  [', cls, '] "', nm, '"  ', addr(h), '\n')
+                props(h, '    ')
+                for i, k in ipairs(oscKids(h)) do
+                    if i > 24 then f:write('    ...\n'); break end
+                    f:write('  - [', oscClass(k), '] "', tostring(prop(k, 'name') or ''), '"  ', addr(k), '\n')
+                    props(k, '      ')
+                end
+            end
+            if d < 6 and cls ~= 'Fixture' and cls ~= 'SubFixture' and cls ~= 'Cue' and cls ~= 'Part' then
+                for i, c in ipairs(oscKids(h)) do
+                    if i > 300 then break end
+                    queue[#queue + 1] = {c, d + 1, path .. '/' .. tostring(prop(c, 'name') or oscClass(c))}
+                end
+            end
+        end
+    end
+    f:write('--- przejrzano ', n, ' obiektow\n')
+    f:close()
+end
 local function run()
     -- diagnostyka: czego brakuje w tej wersji MA
     if type(GetExecutor) ~= 'function' then say('BLAD: brak funkcji GetExecutor'); return end
@@ -1571,10 +1620,11 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v68), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v69), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v68), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v69), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
+    local okm, em = pcall(masterDump); if not okm then say('masterDump: ' .. tostring(em)) end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
     local lastResync, resyncInit = nil, false
