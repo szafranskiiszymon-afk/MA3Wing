@@ -154,6 +154,7 @@ function feedback(line){
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
   if(p[1]==='LIVE'||p[1]==='LIVEMSG'){liveFeedback(p[1],p[2]||'');return;}
   if(p[1]==='FIX'){FIXP={};(p[2]||'').split(',').forEach(x=>{const q=x.split(':');if(q[1])FIXP[+q[0]]=+q[1];});return;}
+  if(/^PFX\d+\.\d+$/.test(p[1]||'')){pfxFeedback(p[1],p[2]||'');return;}
   if(p[1]==='MSF1'||p[1]==='MSF2'){if(typeof msfFeedback==='function')msfFeedback(+p[1].slice(3)-1,p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
@@ -1017,8 +1018,20 @@ function autoGroups(){
   if(key.length>=3){const P=POOLS.GRP;(P.list||Object.keys(P.items).map(Number)).forEach(n=>{const it=P.items[n];if(it&&norm(it.name).indexOf(key)===0&&out.indexOf(n)<0)out.push(n);});}
   return out;
 }
+// plugin v77: PFXt.n = fixtures stored in the preset ("101-106,111") -> presets that touch this layout's fixtures
+const PFX={};
+function pfxFeedback(k,v){const m=/^PFX(\d+)\.(\d+)$/.exec(k);if(!m)return;const set=new Set();
+  (v||'').split(',').forEach(x=>{const r=x.split('-');const a=+r[0],b=r[1]!=null?+r[1]:a;if(!isNaN(a)&&!isNaN(b)&&b-a<5000)for(let i=a;i<=b;i++)set.add(i);});
+  (PFX[m[1]]||(PFX[m[1]]={}))[m[2]]=set;clearTimeout(pfxTimer);pfxTimer=setTimeout(()=>{if(curTab==='Views'&&!vEdit)renderPanel();},300);}
+let pfxTimer=null;
+function layFids(){const L=curLay!==null?LAYS[curLay]:null,s=new Set();if(!L)return s;
+  L.els.slice(0,L.n==null?L.els.length:L.n).forEach(e=>{const m=e&&/^Fixture\s+(\d+)/i.exec(e.addr);if(m)s.add(+m[1]);});return s;}
 function autoPresets(t){
   const P=POOLS['PRE'+t+'.'];const all=(P.list||Object.keys(P.items).map(Number)).slice().sort((a,b)=>a-b);
+  const PT=PFX[t];
+  if(PT&&Object.keys(PT).length){const fs=layFids();
+    if(fs.size){const hit=all.filter(n=>{const st=PT[n];if(!st)return false;if(!st.size)return true;   /* no fixtures listed: universal preset, fits everywhere */for(const f of st)if(fs.has(f))return true;return false;});
+      if(hit.length)return hit;}}
   const key=norm(viewName());
   const mine=key.length>=3?all.filter(n=>P.items[n]&&norm(P.items[n].name).indexOf(key)===0):[];
   return mine.length?mine:all;

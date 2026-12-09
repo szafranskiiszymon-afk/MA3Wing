@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v76): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v77): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v76): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v77): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1305,6 +1305,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(MSL) do put(kv[1], kv[2]) end
+    for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
@@ -1584,6 +1585,91 @@ local function fixScan()
     if ch then fixHandlesReset() end
     return ch
 end
+-- v77: jakich urzadzen dotyczy preset (Position/Gobo/Color/Focus) -> PFXt.n = lista FID; apka dopasowuje presety do layoutu
+PFXL = {}
+local pfxQueue, pfxCache, pfxDumped, pfxSig = {}, {}, false, nil
+local function fidRanges(ids)
+    table.sort(ids)
+    local out, i = {}, 1
+    while i <= #ids do
+        local j = i
+        while j < #ids and ids[j + 1] == ids[j] + 1 do j = j + 1 end
+        out[#out + 1] = (j > i) and (ids[i] .. '-' .. ids[j]) or tostring(ids[i])
+        i = j + 1
+    end
+    return table.concat(out, ',')
+end
+local function presetFids(h)
+    local ok, d = pcall(GetPresetData, h, false, true)
+    if not ok or type(d) ~= 'table' then ok, d = pcall(GetPresetData, h) end
+    if not ok or type(d) ~= 'table' then return nil end
+    if not pfxDumped then
+        pfxDumped = true
+        pcall(function()
+            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-presetdump.txt]], 'w')
+            if not f then return end
+            local cnt = 0
+            local function dmp(t, ind, depth)
+                for k, v in pairs(t) do
+                    cnt = cnt + 1; if cnt > 200 then return end
+                    f:write(ind, tostring(k), ' (', type(k), ') = ', type(v) == 'table' and '{table}' or tostring(v), '\n')
+                    if type(v) == 'table' and depth < 3 then dmp(v, ind .. '  ', depth + 1) end
+                end
+            end
+            f:write('preset ', addrOf(h), '\n'); dmp(d, '', 0); f:close()
+        end)
+    end
+    local seen, ids = {}, {}
+    local function addFid(f) f = tonumber(f); if f and f > 0 and not seen[f] then seen[f] = true; ids[#ids + 1] = f end end
+    for k, v in pairs(d) do
+        if type(v) == 'table' then
+            local f = v.fid or v.FID or v.fixture_id
+            if f then addFid(f) end
+        end
+        if type(k) == 'number' and k >= 1 then
+            local oks, sub = pcall(GetSubfixture, k)
+            if oks and sub then
+                local f = tonumber(prop(sub, 'fid'))
+                if not f then local okf, f0 = pcall(function() return sub:Get('FID', Enums.Roles.Edit) end); f = okf and tonumber((tostring(f0 or ''):match('^(%d+)'))) end
+                if not f then local a = addrOf(sub):match('^Fixture%s+(%d+)'); f = tonumber(a) end
+                addFid(f)
+            end
+        end
+    end
+    return ids
+end
+local pfxNext = 0
+local function pfxTick()
+    if #pfxQueue == 0 then
+        if os.clock() < pfxNext then return false end
+        pfxNext = os.clock() + 20   -- pelny przeglad presetow co ~20 s
+        for _, t in ipairs({2, 3, 4, 6}) do
+            local ok, l = pcall(ObjectList, 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX)
+            if ok and type(l) == 'table' then for _, h in ipairs(l) do pfxQueue[#pfxQueue + 1] = {t, h} end end
+        end
+        if #pfxQueue == 0 then return false end
+    end
+    local changed = false
+    for _ = 1, 8 do   -- kilka presetow na raz, zeby nie zatkac MA
+        local it = table.remove(pfxQueue, 1)
+        if not it then break end
+        local t, h = it[1], it[2]
+        local no = tonumber(prop(h, 'no'))
+        if no then
+            local ids = presetFids(h)
+            local v = ids and fidRanges(ids) or ''
+            local key = 'PFX' .. t .. '.' .. no
+            if pfxCache[key] ~= v then pfxCache[key] = v; changed = true end
+        end
+    end
+    if changed then
+        local nl = {}
+        for k, v in pairs(pfxCache) do nl[#nl + 1] = {k, v} end
+        table.sort(nl, function(a, b) return a[1] < b[1] end)
+        PFXL = nl
+    end
+    return changed
+end
 -- v71: fadery sekcji Master = specjalne egzekutory profilu (SpecialExecutorPages -> strona 1);
 -- dwa pierwsze z ustawionym FADER to "Master" i "X-Fade" konsoli. Wysylamy: MSF1/MSF2 = nazwa|adres|wartosc
 MSL = {}
@@ -1740,9 +1826,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v76), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v77), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v76), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v77), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1808,6 +1894,7 @@ local function run()
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
+        if tick % 5 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 30 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
