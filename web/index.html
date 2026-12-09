@@ -500,10 +500,10 @@ const mf=el('div','flex:1;display:flex;gap:8px;min-height:0',ms);
 // Defaults until the plugin reports: Master / X-Fade of the selected sequence.
 const MSF=[];
 function masterFader(name,getK,cmd,capColor,parent){
-  const w=el('div','flex:1;display:flex;flex-direction:column;gap:4px;min-height:0',parent||mf);
+  const w=el('div','flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px;min-height:0',parent||mf);   // min-width:0: a long name must not widen the fader
   const m={name:name,cmd:cmd,k:getK};MSF.push(m);
   const t=fader(w,'flex:1',34,capColor,()=>S[getK],v=>{S[getK]=v;msfLab(m);cmdSend(m.cmd+' At '+v);});
-  m.lab=el('div','text-align:center;font:500 10px/1.2 -apple-system,sans-serif;color:#a1a1a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis',w,'');
+  m.lab=el('div','text-align:center;font:500 9px/1.2 -apple-system,sans-serif;color:#a1a1a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.2px',w,'');
   m.t=t;msfLab(m);redrawAll.push(t.draw);
 }
 function msfLab(m){m.lab.innerHTML=esc(m.name)+'<br>'+(S[m.k]||0);}
