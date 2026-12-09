@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v73): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v74): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v73): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v74): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1595,7 +1595,23 @@ local function fixScan()
         fixDumped = true
         pcall(function()
             local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-fixdump.txt]], 'w')
-            if f then f:write('ExecutorFixation: ', tostring(okc and cnt), '\n', table.concat(dump, '\n'), '\n'); f:close() end
+            if f then
+                f:write('ExecutorFixation: ', tostring(okc and cnt), '\n', table.concat(dump, '\n'), '\n')
+                local function pd(h, title)
+                    f:write('== ', title, '\n')
+                    if not h then f:write('  (brak)\n'); return end
+                    local okn, n = pcall(function() return h:PropertyCount() end)
+                    for i = 0, (okn and tonumber(n) or 0) - 1 do
+                        pcall(function() local nm = h:PropertyName(i); local okg, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end); f:write('  ', tostring(nm), ' = ', tostring(okg and v or '?'), '\n') end)
+                    end
+                end
+                pd(fx, 'ExecutorFixation')
+                local oke, e1 = pcall(GetExecutor, 201); pd(oke and e1 or nil, 'GetExecutor(201)')
+                local oke2, e2 = pcall(GetExecutor, 101); pd(oke2 and e2 or nil, 'GetExecutor(101)')
+                local okl, l = pcall(ObjectList, 'Page 1.201'); pd(okl and type(l) == 'table' and l[1] or nil, 'Page 1.201')
+                local okq2, _, pg = pcall(GetExecutor, 201); pd(okq2 and pg or nil, 'strona (GetExecutor 2. wynik)')
+                f:close()
+            end
         end)
     end
     return ch
@@ -1756,9 +1772,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v73), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v74), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v73), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v74), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
