@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v74): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v75): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v74): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v75): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1560,28 +1560,22 @@ local function netSend(L)
 end
 
 -- v73: lista zafiksowanych egzekutorow z profilu (UserProfile -> ExecutorFixation)
-local fixDumped = false
 local function fixScan()
-    local okp, prof = pcall(CurrentProfile)
-    if not okp or not prof then return end
-    local okq, fx = pcall(function() return prof:Ptr(Enums.UserProfileChildIndex.ExecutorFixation + 1) end)
-    if not okq or not fx then okq, fx = pcall(function() return prof:Ptr(6) end) end
-    if not okq or not fx then return end
-    local map, dump = {}, {}
-    local okc, cnt = pcall(function() return fx:Count() end)
-    for i = 1, math.min(tonumber(okc and cnt) or 0, 200) do
-        local oki, c = pcall(function() return fx:Ptr(i) end)
-        if oki and c then
-            local txt = {}
-            local function add(x) if x and x ~= '' then txt[#txt + 1] = tostring(x) end end
-            pcall(function() add(c:ToAddr()) end)
-            pcall(function() add(c:Get('Name', Enums.Roles.Display)) end)
-            local obj = prop(c, 'object'); if obj and type(obj) ~= 'string' then pcall(function() add(obj:ToAddr()) end) end
-            local all = table.concat(txt, ' ; ')
-            dump[#dump + 1] = all
-            local pg, ex = all:match('Page%s+(%d+)%.(%d+)')
-            if not pg then pg, ex = all:match('(%d+)%.(%d%d%d)') end
-            if pg and ex then map[tonumber(ex)] = tonumber(pg) end
+    -- MA trzyma Fix jako wlasciwosc egzekutora (FIX = Yes); szukamy na wszystkich stronach
+    local okl, pages = pcall(ObjectList, 'Page 1 Thru 200')
+    if not okl or type(pages) ~= 'table' then return false end
+    local map = {}
+    for _, pg in ipairs(pages) do
+        local pno = tonumber(prop(pg, 'no'))
+        if pno then
+            for _, ex in ipairs(children(pg)) do
+                local okf, fx = pcall(function() return ex:Get('Fix') end)
+                local fv = okf and fx
+                if fv == true or fv == 1 or tostring(fv) == 'Yes' or tostring(fv) == 'true' then
+                    local n = tonumber(prop(ex, 'no'))
+                    if n and map[n] == nil then map[n] = pno end
+                end
+            end
         end
     end
     local a, b = {}, {}
@@ -1591,29 +1585,6 @@ local function fixScan()
     local ch = table.concat(a, ',') ~= table.concat(b, ',')
     FIXMAP = map
     if ch then fixHandlesReset() end
-    if not fixDumped then
-        fixDumped = true
-        pcall(function()
-            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-fixdump.txt]], 'w')
-            if f then
-                f:write('ExecutorFixation: ', tostring(okc and cnt), '\n', table.concat(dump, '\n'), '\n')
-                local function pd(h, title)
-                    f:write('== ', title, '\n')
-                    if not h then f:write('  (brak)\n'); return end
-                    local okn, n = pcall(function() return h:PropertyCount() end)
-                    for i = 0, (okn and tonumber(n) or 0) - 1 do
-                        pcall(function() local nm = h:PropertyName(i); local okg, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end); f:write('  ', tostring(nm), ' = ', tostring(okg and v or '?'), '\n') end)
-                    end
-                end
-                pd(fx, 'ExecutorFixation')
-                local oke, e1 = pcall(GetExecutor, 201); pd(oke and e1 or nil, 'GetExecutor(201)')
-                local oke2, e2 = pcall(GetExecutor, 101); pd(oke2 and e2 or nil, 'GetExecutor(101)')
-                local okl, l = pcall(ObjectList, 'Page 1.201'); pd(okl and type(l) == 'table' and l[1] or nil, 'Page 1.201')
-                local okq2, _, pg = pcall(GetExecutor, 201); pd(okq2 and pg or nil, 'strona (GetExecutor 2. wynik)')
-                f:close()
-            end
-        end)
-    end
     return ch
 end
 -- v71: fadery sekcji Master = specjalne egzekutory profilu (SpecialExecutorPages -> strona 1);
@@ -1772,9 +1743,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v74), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v75), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v74), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v75), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1840,7 +1811,7 @@ local function run()
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
-        if tick % 10 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
+        if tick % 30 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
             if esig ~= lastExecSig then execs, lastExecSig, changed = e, esig, true end
