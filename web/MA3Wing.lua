@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v69): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v70): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v69): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v70): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1584,6 +1584,26 @@ local function masterDump()
         end
     end
     f:write('--- przejrzano ', n, ' obiektow\n')
+    -- v70: profil uzytkownika (sekcja Master = specjalne egzekutory / custom master section)
+    local okp, prof = pcall(CurrentProfile)
+    if okp and prof then
+        local q, m = {{prof, 0, 'Profile'}}, 0
+        while #q > 0 and m < 3000 do
+            local it = table.remove(q, 1); local h, d, path = it[1], it[2], it[3]; m = m + 1
+            if m % 300 == 0 then coroutine.yield(0.01) end
+            local cls = oscClass(h)
+            local nm = tostring(prop(h, 'name') or '')
+            f:write(string.rep('  ', d), '[', cls, '] "', nm, '" ', addr(h), '\n')
+            local low = (cls .. ' ' .. nm .. ' ' .. path):lower()
+            if low:find('special') or low:find('master') or low:find('custom') then props(h, string.rep('  ', d) .. '    ') end
+            if d < 4 then
+                for i, c in ipairs(oscKids(h)) do
+                    if i > 60 then break end
+                    q[#q + 1] = {c, d + 1, path .. '/' .. nm}
+                end
+            end
+        end
+    end
     f:close()
 end
 local function run()
@@ -1620,9 +1640,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v69), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v70), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v69), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v70), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     local okm, em = pcall(masterDump); if not okm then say('masterDump: ' .. tostring(em)) end
 
