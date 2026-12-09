@@ -1275,7 +1275,7 @@ function liveFeedback(k,v){
 function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;
   layEls.forEach(o=>{if(o.fid===null)return;   // pixel/instance cells have their own entry (4001.1.5); whole-fixture entry only where no cells were sent
     const L=!on?null:(LIVE.map[o.key]||((o.key||'').indexOf('.')<0||!(LIVE.sub||{})[o.fid]?LIVE.map[String(o.fid)]:null));
-    if(!o.lv){if(!L)return;o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .28s linear,background-color .28s linear,box-shadow .28s linear',null);o.b.insertBefore(o.lv,o.b.firstChild);   // transition: smooth between MA updates
+    if(!o.lv){if(!L)return;o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .12s linear,background-color .12s linear,box-shadow .12s linear',null);o.b.insertBefore(o.lv,o.b.firstChild);   // transition: smooth between MA updates
       o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});}
     if(!L||!L.i){o.lv.style.opacity='0';o.b.style.textShadow='';return;}
     o.b.style.textShadow='0 0 3px #000,0 1px 2px #000';

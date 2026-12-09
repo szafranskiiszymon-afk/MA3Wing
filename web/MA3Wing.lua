@@ -808,7 +808,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v67): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v68): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -919,7 +919,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v67): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v68): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1157,6 +1157,16 @@ local function liveBuild(no)
     return map
 end
 local liveN = 0
+liveSep = false   -- (globalna) true w trybie plikowym: LIVE w osobnym pliku MA3Wing-live-out.txt
+local liveOutLast = nil
+local function liveOutWrite(data, msg)
+    local key = data .. '\n' .. msg
+    if key == liveOutLast then return end
+    liveOutLast = key
+    local dir = (os and os.getenv) and (os.getenv('TEMP') or os.getenv('TMP')) or nil
+    local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-live-out.txt', 'w')
+    if f then f:write('LIVE=', data, '\nLIVEMSG=', msg, '\nEND\n'); f:close() end
+end
 local function liveCompute()
     if liveLay == 0 then return nil end
     if liveMap == nil then liveMap = liveBuild(liveLay) end
@@ -1277,7 +1287,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
-    for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end
+    if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
     if lays and layKeys then for _, k in ipairs(layKeys) do put(k, lays[k]) end end
     if sel ~= nil then local a, b = sel:match('^([^#]*)#?(.*)$'); put('SEL', a or ''); put('SELX', b or '') end
@@ -1561,9 +1571,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v67), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v68), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v67), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v68), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
 
     local last, lastPage, lastSig, attrs = {}, nil, nil, {}
@@ -1607,18 +1617,26 @@ local function run()
             local okq, sl, ssig = pcall(seqBuild)
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
-        if liveLay ~= 0 and tick % ((liveN or 0) > 200 and 3 or 2) == 0 then   -- v67: LIVE ~5x/s (duze layouty ~3x/s), tylko gdy iPad patrzy na layout
+        liveSep = not net
+        if liveLay ~= 0 and ((liveN or 0) <= 200 or tick % 2 == 0) then   -- v68: LIVE ~10x/s (duze layouty ~5x/s), tylko gdy iPad patrzy na layout
             local okl, lv = pcall(liveCompute)
             if okl and lv then
                 local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
-                if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) then LIVEL = nl; changed = true end
+                if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) then
+                    LIVEL = nl
+                    if liveSep then liveOutWrite(nl[1][2], nl[2][2]) else changed = true end
+                end
             elseif not okl then
                 say('LIVE: ' .. tostring(lv))
-                LIVEL = {{'LIVE', liveLay .. '#'}, {'LIVEMSG', clean('blad: ' .. tostring(lv)):sub(1, 120)}}; changed = true
+                LIVEL = {{'LIVE', liveLay .. '#'}, {'LIVEMSG', clean('blad: ' .. tostring(lv)):sub(1, 120)}}
+                if liveSep then liveOutWrite(LIVEL[1][2], LIVEL[2][2]) else changed = true end
                 liveLay = 0
                 pcall(function() local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a'); if f then f:write('BLAD LIVE: ', tostring(lv), '\n'); f:close() end end)
             end
-        elseif liveLay == 0 and #LIVEL > 0 then LIVEL = {}; changed = true end
+        elseif liveLay == 0 and #LIVEL > 0 then
+            LIVEL = {}
+            if liveSep then liveOutWrite('0#', '') else changed = true end
+        end
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
             if esig ~= lastExecSig then execs, lastExecSig, changed = e, esig, true end

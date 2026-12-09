@@ -362,6 +362,31 @@ function Read-StateFile {
     }
 }
 
+# v68: "Na zywo" z onPC - osobny maly plik, czytany co petle (plynne efekty bez przepisywania duzego pliku stanu)
+$LiveOutFile = Join-Path $env:TEMP 'MA3Wing-live-out.txt'
+$liveOutStamp = [DateTime]::MinValue
+function Read-LiveFile {
+    if ($IsConsole) { return }
+    if (-not [IO.File]::Exists($script:LiveOutFile)) { return }
+    $t = [IO.File]::GetLastWriteTimeUtc($script:LiveOutFile)
+    if ($t -eq $script:liveOutStamp) { return }
+    try { $lines = [IO.File]::ReadAllLines($script:LiveOutFile) } catch { return }
+    if ($lines.Count -lt 3 -or $lines[-1] -ne 'END') { return }
+    $script:liveOutStamp = $t
+    $batch = New-Object System.Text.StringBuilder
+    foreach ($l in $lines) {
+        $i = $l.IndexOf('=')
+        if ($i -lt 1) { continue }
+        $k = $l.Substring(0, $i); $v = $l.Substring($i + 1)
+        if ($script:fbCache[$k] -ne $v) {
+            $script:fbCache[$k] = $v
+            if ($batch.Length) { [void]$batch.Append("`n") }
+            [void]$batch.Append(("fb`t{0}`t{1}" -f $k, $v))
+        }
+    }
+    if ($batch.Length) { Send-ToClients $batch.ToString() }
+}
+
 function Send-Client($c, [string]$text) {
     if ($c.Dead) { return }
     if ($c.SendTask -and -not $c.SendTask.IsCompleted) {
@@ -522,6 +547,7 @@ try {
     while ($true) {
         if (([DateTime]::Now - $script:oscCheckAt).TotalSeconds -ge 3) { $script:oscCheckAt = [DateTime]::Now; try { Test-OscInput } catch {} }
         Read-StateFile
+        Read-LiveFile
         Save-Cache
         foreach ($c in @($clients)) {
             if ($c.Dead) {
@@ -536,7 +562,7 @@ try {
         foreach ($c in $clients) { $tasks.Add($c.Task) }
         $offset = 1 + $udpIns.Count
 
-        $idx = [System.Threading.Tasks.Task]::WaitAny($tasks.ToArray(), 100)
+        $idx = [System.Threading.Tasks.Task]::WaitAny($tasks.ToArray(), 30)
         if ($idx -lt 0) { continue }
 
         if ($idx -eq 0) {
