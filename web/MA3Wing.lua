@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v75): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v76): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v75): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v76): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1126,12 +1126,8 @@ local function liveBuild(no)
                                 end
                                 for _, cf in ipairs(children(lc)) do
                                     local cn = (tostring(prop(cf, 'name') or '') .. ' ' .. tostring(prop(cf, 'attribute') or '')):lower()
-                                    if cn:find('cyan') or cn:find('magenta') or cn:find('yellow') then m[key .. 'i'] = true end
-                                end
-                                -- kolor w MA jako RGB, ale kanal DMX domyslnie 0 = otwarty (CMY): odwracamy
-                                if (key == 'r' or key == 'g' or key == 'b') then
-                                    local dv = tostring(prop(dc, 'default') or ''):match('<?(%x+)>?')
-                                    if dv and tonumber(dv, 16) == 0 then m[key .. 'i'] = true end
+                                    if cn:find('cyan') or cn:find('magenta') or cn:find('yellow') or cn:find('colorsub') then m[key .. 'i'] = true end
+                                    if cn:find('coloradd') then m[key .. 'add'] = true end   -- v76: funkcja addytywna (LED RGB) - nigdy nie odwracamy
                                 end
                                 local dn = tostring(prop(dc, 'name') or ''):lower()
                                 if key == 'r' then   -- v61: opis kanalu do diagnostyki
@@ -1145,7 +1141,8 @@ local function liveBuild(no)
                     end
                 end
                 -- v61: RGB + kolo kolorow = lampa z mieszaniem CMY (Viper, Quantum...), MA pokazuje je jako ColorRGB
-                if m.r and m.g and m.b and m.wheel and not (m.ri or m.gi or m.bi) then m.ri, m.gi, m.bi, m.cmyGuess = true, true, true, true end
+                if m.r and m.g and m.b and m.wheel and not (m.ri or m.gi or m.bi) and not (m.radd or m.gadd or m.badd) then m.ri, m.gi, m.bi, m.cmyGuess = true, true, true, true end
+                for _, k2 in ipairs({'r', 'g', 'b'}) do if m[k2 .. 'add'] then m[k2 .. 'i'] = nil end end   -- ColorAdd = prawdziwe RGB
                 if m.dim or m.r or m.c or m.wheel or m.w then map[mkey] = m; n = n + 1 end
             end
         end
@@ -1743,9 +1740,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v75), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v76), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v75), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v76), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
