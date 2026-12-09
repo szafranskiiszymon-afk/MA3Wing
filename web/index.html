@@ -229,7 +229,7 @@ function swAction(act,o){const obj=o.obj;
   if(act==='Store'){const sfx=storeSfx('Store');
     if(o.exists&&!/\/(Merge|Overwrite|Remove)/.test(sfx)){askBox('Store – '+(o.label||obj)+' już istnieje',null,[['Merge',()=>doStore(' /Merge')],['Overwrite',()=>doStore(' /Overwrite')],['Anuluj',null]]);}
     else doStore('');
-    function doStore(extra){const full='Store '+obj+sfx+extra;cmdSend(full);afterStore(full);osc(full);}
+    function doStore(extra){presetGate('Store '+obj+sfx+extra,full=>{cmdSend(full);afterStore(full);osc(full);});}
     return;}
   if(act==='Update'){cmdSend('Update '+obj+' /Merge');osc('Update '+obj);return;}
   if(act==='Edit'){cmdSend('Edit '+obj);osc('Edit '+obj+' – edytor otwarty w MA');return;}
@@ -329,7 +329,8 @@ function completeWith(obj){
     if(ex){openStoreOpts({cmd:c,obj:obj,label:ex.label});return;}}
   if(/^Assign\b.*\d/i.test(c)&&/^Exec \d+$/.test(obj)){const ex=storeTargetExists(obj);   // Assign ... onto an occupied executor
     if(ex){openStoreOpts({cmd:c+(/\bAt$/i.test(c)?'':' At'),obj:obj,label:ex.label,assign:true});return;}}
-  typeKey('{ESC}');const full=c+' '+obj+storeSfx(c);cmdSend(full);S.cmd='';S.storeOpt='';afterStore(full);showCmd();
+  typeKey('{ESC}');const full0=c+' '+obj+storeSfx(c);S.cmd='';S.storeOpt='';showCmd();
+  presetGate(full0,full=>{cmdSend(full);afterStore(full);});
 }
 // Wing mode: nothing is typed into onPC (keyboard shortcuts may stay OFF). The command line is built
 // on the iPad and only the complete command is sent over OSC (/cmd), like a hardware wing.
@@ -359,6 +360,15 @@ function stsSave(){try{localStorage.setItem('ma3wing.storeset',JSON.stringify(ST
 function stsStr(){return [STS.sel,STS.ifne,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter "No"':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');}
 // after storing a preset the Store Settings go back to default (one-shot)
 function afterStore(cmd){if(/^Store\b/i.test(cmd)&&/\bPreset\b/i.test(cmd)&&stsStr()){STS=Object.assign({},STS_DEF);stsSave();osc('Preset zapisany – Store Settings wróciły do domyślnych');}}
+// Storing a NEW preset without a mode makes MA pop "Selective / Global / Universal" on its own screen,
+// which the iPad never sees -> ask here and send the mode with the command.
+function presetGate(full,run){
+  const m=/^Store\s+Preset\s+(\d+)\.(\d+)\b/i.exec(full||'');
+  if(!m||/\/(Selective|Global|Universal)\b/i.test(full)||/\/(Merge|Overwrite|Remove)\b/i.test(full)){run(full);return;}
+  const P=POOLS['PRE'+m[1]+'.'];if(P&&P.items&&P.items[+m[2]]){run(full);return;}   // existing preset keeps its mode
+  askBox('Nowy preset '+m[1]+'.'+m[2]+' – jak zapisać?',null,[
+    ['Selective',()=>run(full+' /Selective')],['Global',()=>run(full+' /Global')],['Universal',()=>run(full+' /Universal')],['Anuluj',()=>osc('Anulowano zapis presetu')]]);
+}
 function storeSfx(c){if(!/^Store\b/i.test(c||''))return '';const x=[S.storeOpt,stsStr()].filter(Boolean).join(' ');return x?' '+x:'';}
 let soPending=null;
 const soWrap=el('div','position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9',stage);
@@ -430,7 +440,7 @@ function pad(kind,v){
     if(idx>=0){words[words.length-1]=chain[(idx+1)%chain.length];S.cmd=words.join(' ')+' ';osc(v+' ×'+(idx+2)+' = '+words[words.length-1]);showCmd();return;}
     const t=(c&&!/ $/.test(c)?' ':'')+v+' ';typeText(t);S.cmd=c+t;}
   else if(kind==='dir'){if(v==='Page +')goPage(S.page+1);else if(v==='Page -')goPage(S.page-1);else cmdSend(v);}   // MA has no "Page +" command
-  else if(kind==='please'){if(c.trim()){typeKey('{ESC}');const full=c.trim()+storeSfx(c.trim());cmdSend(full);afterStore(full);}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
+  else if(kind==='please'){if(c.trim()){typeKey('{ESC}');presetGate(c.trim()+storeSfx(c.trim()),full=>{cmdSend(full);afterStore(full);});}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
   else if(kind==='clear'){if(c){typeKey('{ESC}');S.cmd='';}else cmdSend('Clear');}
   else if(kind==='oops'){if(c){const m=/(\S+\s*)$/.exec(c);const n=m?m[1].length:1;typeKey('{BS '+n+'}');S.cmd=c.slice(0,c.length-n);}else cmdSend('Oops');}
   else if(kind==='bs'){typeKey('{BS}');S.cmd=c.slice(0,-1);}
