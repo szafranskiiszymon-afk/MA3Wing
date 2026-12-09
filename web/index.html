@@ -1272,15 +1272,16 @@ function liveFeedback(k,v){
   const i=v.indexOf('#');LIVE.lay=+v.slice(0,i)||0;LIVE.map={};
   LIVE.sub={};v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0]){LIVE.map[q[0]]={i:+q[1]||0,c:q[2]||''};if(q[0].indexOf('.')>0)LIVE.sub[parseInt(q[0],10)]=1;}});
   paintLive();}
-function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;
+function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;   // light-weight: only tiles whose value changed are touched, no animated shadows/transitions (iPad stays smooth)
   layEls.forEach(o=>{if(o.fid===null)return;   // pixel/instance cells have their own entry (4001.1.5); whole-fixture entry only where no cells were sent
     const L=!on?null:(LIVE.map[o.key]||((o.key||'').indexOf('.')<0||!(LIVE.sub||{})[o.fid]?LIVE.map[String(o.fid)]:null));
-    if(!o.lv){if(!L)return;o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .12s linear,background-color .12s linear,box-shadow .12s linear',null);o.b.insertBefore(o.lv,o.b.firstChild);   // transition: smooth between MA updates
-      o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});}
-    if(!L||!L.i){o.lv.style.opacity='0';o.b.style.textShadow='';return;}
-    o.b.style.textShadow='0 0 3px #000,0 1px 2px #000';
-    const c=/^[0-9a-f]{6}$/i.test(L.c)?'#'+L.c:'#ffffff';
-    o.lv.style.background=c;o.lv.style.opacity=String(Math.min(1,0.15+L.i/100*0.85));o.lv.style.boxShadow='0 0 '+Math.round(4+L.i/8)+'px '+c;});}
+    const sig=L&&L.i?L.c+':'+L.i:'';
+    if(sig===(o.lvSig||''))return;o.lvSig=sig;
+    if(!o.lv){o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit;opacity:0',null);o.b.insertBefore(o.lv,o.b.firstChild);
+      o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});o.b.style.textShadow='0 0 3px #000,0 1px 2px #000';}
+    if(!sig){o.lv.style.opacity='0';return;}
+    o.lv.style.background=/^[0-9a-f]{6}$/i.test(L.c)?'#'+L.c:'#ffffff';
+    o.lv.style.opacity=String(Math.min(1,0.15+L.i/100*0.85));});}
 document.addEventListener('visibilitychange',()=>liveReq());
 function renderViews(){
   layTabs.innerHTML='';
