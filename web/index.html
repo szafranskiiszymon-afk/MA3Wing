@@ -113,7 +113,9 @@ function linkName(){if(!NATIVE)return location.host;return CFG.mode==='bridge'?'
 // iPad: after Safari/app goes to background iOS kills the WebSocket silently (it may still look "open").
 // On return we always drop the old link and connect again; the bridge then resends the current state.
 let wsGen=0,hiddenAt=0;
-function reconnectNow(){wsGen++;const old=ws;ws=null;wsOk=false;
+let lastRecon=0;
+function reconnectNow(){const now=Date.now();if(now-lastRecon<1500&&ws&&ws.readyState<=1)return;lastRecon=now;   // visibility + pageshow + online fire together: one reconnect only
+  wsGen++;const old=ws;ws=null;wsOk=false;
   if(old){try{old.onopen=old.onclose=old.onerror=old.onmessage=null;old.close();}catch(e){}}
   dotEl.style.background='#ff9f0a';hostEl.textContent='łączę ponownie…';connect();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();return;}reconnectNow();});
