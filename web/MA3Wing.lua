@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v79): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v80): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v79): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v80): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1306,6 +1306,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(MSL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
+    for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
@@ -1688,6 +1689,43 @@ local function pfxTick()
     end
     return changed
 end
+-- v80: zakladka "Playbacks" w apce = strona egzekutorow z "playback" w nazwie
+-- PB = "nrStrony|nazwa#nr~nazwa~kolor~wartosc;..." (wszystkie egzekutory z przypisanym obiektem)
+PBL = {}
+local pbPage, pbNo, pbName, pbFind, pbEx = nil, nil, '', 0, {}
+local function pbUpdate()
+    pbFind = pbFind - 1
+    if pbFind <= 0 then
+        pbFind = 15
+        pbPage, pbNo, pbName = nil, nil, ''
+        local ok, pages = pcall(ObjectList, 'Page 1 Thru 200')
+        if ok and type(pages) == 'table' then
+            for _, pg in ipairs(pages) do
+                local nm = tostring(prop(pg, 'name') or '')
+                if nm:lower():find('playback') then pbPage = pg; pbNo = tonumber(prop(pg, 'no')); pbName = nm; break end
+            end
+        end
+        pbEx = {}   -- egzekutory z obiektem (lista odswiezana co ~5 s, wartosci co 0.3 s)
+        if pbPage then
+            for _, ex in ipairs(children(pbPage)) do
+                local no = tonumber(prop(ex, 'no'))
+                local obj = prop(ex, 'object')
+                if no and obj ~= nil and type(obj) ~= 'string' then pbEx[#pbEx + 1] = {no, ex, clean(prop(obj, 'name')), appearanceColor(obj)} end
+            end
+        end
+    end
+    local v = ''
+    if pbPage and pbNo then
+        local items = {}
+        for _, e in ipairs(pbEx) do
+            local okv, fv = pcall(function() return e[2]:GetFader({}) end)
+            items[#items + 1] = e[1] .. '~' .. e[3] .. '~' .. e[4] .. '~' .. ((okv and type(fv) == 'number') and string.format('%.0f', fv) or '')
+        end
+        v = pbNo .. '|' .. clean(pbName) .. '#' .. table.concat(items, ';')
+    end
+    if (PBL[1] and PBL[1][2]) ~= v then PBL = {{'PB', v}}; return true end
+    return false
+end
 -- v71: fadery sekcji Master = specjalne egzekutory profilu (SpecialExecutorPages -> strona 1);
 -- dwa pierwsze z ustawionym FADER to "Master" i "X-Fade" konsoli. Wysylamy: MSF1/MSF2 = nazwa|adres|wartosc
 MSL = {}
@@ -1844,9 +1882,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v79), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v80), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v79), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v80), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1912,6 +1950,7 @@ local function run()
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
+        if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
