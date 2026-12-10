@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v77): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v78): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v77): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v78): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1642,7 +1642,7 @@ local pfxNext = 0
 local function pfxTick()
     if #pfxQueue == 0 then
         if os.clock() < pfxNext then return false end
-        pfxNext = os.clock() + 20   -- pelny przeglad presetow co ~20 s
+        pfxNext = os.clock() + 300   -- v78: pelny przeglad presetow co ~5 min (GetPresetData bywa ciezkie)
         for _, t in ipairs({2, 3, 4, 6}) do
             local ok, l = pcall(ObjectList, 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX)
             if ok and type(l) == 'table' then for _, h in ipairs(l) do pfxQueue[#pfxQueue + 1] = {t, h} end end
@@ -1650,7 +1650,9 @@ local function pfxTick()
         if #pfxQueue == 0 then return false end
     end
     local changed = false
-    for _ = 1, 8 do   -- kilka presetow na raz, zeby nie zatkac MA
+    local t0 = os.clock()
+    for _ = 1, 3 do   -- v78: maks. 3 presety i ~15 ms na raz, zeby nie spowalniac LIVE i zaznaczenia
+        if os.clock() - t0 > 0.015 then break end
         local it = table.remove(pfxQueue, 1)
         if not it then break end
         local t, h = it[1], it[2]
@@ -1826,9 +1828,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v77), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v78), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v77), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v78), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1894,8 +1896,8 @@ local function run()
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
-        if tick % 5 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
-        if tick % 30 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
+        if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
+        if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
             local e, esig = execInfo()
             if esig ~= lastExecSig then execs, lastExecSig, changed = e, esig, true end
