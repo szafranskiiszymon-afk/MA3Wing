@@ -499,7 +499,7 @@ key(top,'▶','width:40px;height:34px;flex:none',()=>goPage(S.page+1));
 const tabBar=el('div','display:flex;gap:4px;flex:none',top);
 let theme='ma';try{theme=localStorage.getItem('ma3wing.theme')||'ma';}catch(e){}
 let EX15=false;try{EX15=localStorage.getItem('ma3wing.ex15')==='1';}catch(e){}
-let WSTYLE='classic';try{WSTYLE=localStorage.getItem('ma3wing.wstyle')||'ma';}catch(e){}
+try{localStorage.removeItem('ma3wing.wstyle');}catch(e){}   // old Wing look removed (v2.3)
 function isMA(){return theme==='ma';}
 function applyTheme(){stage.classList.toggle('ma',isMA());}
 applyTheme();
@@ -509,7 +509,6 @@ const cl=el('div','flex:1;min-width:0;height:36px;background:#000;border-radius:
 cmdEl=el('div','font:14px ui-monospace,Menlo,monospace;white-space:nowrap;flex:1;min-width:0;overflow:hidden',cl);
 lastEl=el('div','color:#8e8e93;white-space:nowrap;flex:none',cl,'—');lastEl.className='mono';
 if(NATIVE)key(top,'⚙','height:34px;width:34px;flex:none',()=>openSettings());
-key(top,WSTYLE==='ma'?'▤':'▥','height:34px;width:34px;flex:none;font-size:15px',()=>{try{localStorage.setItem('ma3wing.wstyle',WSTYLE==='ma'?'classic':'ma')}catch(e){}location.reload();});
 key(top,EX15?'−5':'+5','height:34px;width:40px;flex:none;font-size:13px',()=>{try{localStorage.setItem('ma3wing.ex15',EX15?'0':'1')}catch(e){}location.reload();});
 key(top,'◐','height:34px;width:34px;flex:none',()=>{theme=isMA()?'classic':'ma';try{localStorage.setItem('ma3wing.theme',theme)}catch(e){}applyTheme();if(curTab==='Views')renderViews();});
 showCmd();
@@ -519,7 +518,7 @@ const body=el('div','flex:1;min-height:0;background:#1a1a1d;border-radius:14px;p
 const U=35,GP=4;
 
 // ===== executor section (8/7: knobs + keys 401/301, 6: faders 201, 5: keys 201/101)
-// ---- MA3-style executor parts (Playbacks window look), used by the Wing when WSTYLE==='ma'
+// ---- MA3-style executor parts (Playbacks window look), used by the Wing and the Playbacks tab
 // icons as small SVGs / plain text (iOS turns ▶ ⚡ ⏮ into blue emoji boxes)
 const SVGI=d=>'<svg width="13" height="13" viewBox="0 0 12 12" style="display:block;fill:#d1d1d6">'+d+'</svg>';
 const MA_ICON={Temp:'◆',Toggle:'▲',SelectFixtures:'◠','Go+':SVGI('<path d="M2 1.5v9l8-4.5z"/>'),'Go-':SVGI('<path d="M10 1.5v9L2 6z"/>'),
@@ -598,37 +597,26 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   c.addEventListener('pointerup',u);c.addEventListener('pointercancel',u);c.addEventListener('lostpointercapture',u);
   return c;}
 // optional third bank 211-215 (top bar "+5"), remembered on the iPad
-const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'px;flex:none')+';display:flex;gap:'+(EX15?10:12)+'px;overflow:hidden',body);   // +5: faders take the whole width, command section in the drawer
+const ex=el('div',(EX15?'flex:1;min-width:0':'width:496px;flex:none')+';display:flex;gap:'+(EX15?10:12)+'px;overflow:hidden',body);   // +5: faders take the whole width, command section in the drawer
 (EX15?[[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]]:[[1,2,3,4,5],[6,7,8,9,10]]).forEach(block=>{
   const b=el('div','flex:1 1 0;min-width:0;display:flex;gap:3px',ex);
   block.forEach(i=>{
     const c=el('div','flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px',b);
     const fx=200+i;
-    const topKey=n=>{if(WSTYLE==='ma'){const kc=maKeyCell(c,n,50,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);}
-      else exReg(n,'key',key(c,String(n),'height:40px',()=>keyMsg(n,1),()=>keyMsg(n,0),'≡'),'≡');};
+    const topKey=n=>{const kc=maKeyCell(c,n,50,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);};
     const k4=exReg(400+i,'knob',knob(c,400+i));topKey(400+i);
     el('div','height:8px',c);
     const k3=exReg(300+i,'knob',knob(c,300+i));topKey(300+i);
-    if(WSTYLE==='ma'){   // MA3 "Playbacks" look: header with name [fader function], bar fader, key cells with their function
-      el('div','height:10px',c);
-      const hd=el('div','height:34px;flex:none;box-sizing:border-box;border-top:3px solid #2a2a2e;background:#111113;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden',c);
-      exReg(fx,'hdr',hd);
-      exReg(fx,'cue',el('div','flex:none;padding:2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.15 -apple-system,sans-serif;text-align:center;display:none;overflow:hidden;max-height:26px',c));
-      const bar=maBar(c,()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
-      exReg(fx,'bar',bar);
-      const kc2=maKeyCell(c,fx,54,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
-      const kc1=maKeyCell(c,100+i,54,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
-      redrawAll.push(()=>{bar.draw();k4.draw();k3.draw();});
-      return;}
-    el('div','height:18px',c);
-    let val;
-    const t=fader(c,'flex:1;min-height:150px',30,'#2e2e32',()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;val.textContent=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
-    exReg(fx,'track',t);
-    val=el('div','text-align:center;color:#ffc71a',c,String(S.f[fx]||0));val.className='mono';
-    el('div','height:18px',c);
-    exReg(fx,'key',key(c,String(fx),'height:42px',()=>keyMsg(fx,1),()=>keyMsg(fx,0),'='),'=');
-    exReg(100+i,'key',key(c,String(100+i),'height:42px',()=>keyMsg(100+i,1),()=>keyMsg(100+i,0),'–'),'–');
-    redrawAll.push(()=>{t.draw();val.textContent=S.f[fx]||0;k4.draw();k3.draw();});
+    // MA3 "Playbacks" look: header with name [fader function], bar fader, key cells with their function
+    el('div','height:10px',c);
+    const hd=el('div','height:34px;flex:none;box-sizing:border-box;border-top:3px solid #2a2a2e;background:#111113;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden',c);
+    exReg(fx,'hdr',hd);
+    exReg(fx,'cue',el('div','flex:none;padding:2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.15 -apple-system,sans-serif;text-align:center;display:none;overflow:hidden;max-height:26px',c));
+    const bar=maBar(c,()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
+    exReg(fx,'bar',bar);
+    const kc2=maKeyCell(c,fx,54,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
+    const kc1=maKeyCell(c,100+i,54,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
+    redrawAll.push(()=>{bar.draw();k4.draw();k3.draw();});
   });
 });
 
