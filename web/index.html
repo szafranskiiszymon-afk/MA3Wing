@@ -365,9 +365,10 @@ function afterStore(cmd){if(/^Store\b/i.test(cmd)&&/\bPreset\b/i.test(cmd)&&stsS
 // which the iPad never sees -> ask here and send the mode with the command.
 function presetGate(full,run){
   const m=/^Store\s+Preset\s+(\d+)\.(\d+)\b/i.exec(full||'');
-  if(!m||/\/(Selective|Global|Universal)\b/i.test(full)||/\/(Merge|Overwrite|Remove)\b/i.test(full)){run(full);return;}
-  const P=POOLS['PRE'+m[1]+'.'];if(P&&P.items&&P.items[+m[2]]){run(full);return;}   // existing preset keeps its mode
-  askBox('Nowy preset '+m[1]+'.'+m[2]+' – jak zapisać?',null,[
+  if(!m||/\/(Selective|Global|Universal)\b/i.test(full)||/\/Remove\b/i.test(full)){run(full);return;}
+  // also for existing presets: MA shows "Preset Mode Conflict" when the programmer suggests another mode
+  const P=POOLS['PRE'+m[1]+'.'],it=P&&P.items&&P.items[+m[2]];
+  askBox((it?'Preset '+m[1]+'.'+m[2]+(it.name?' „'+it.name+'”':''):'Nowy preset '+m[1]+'.'+m[2])+' – jak zapisać?',null,[
     ['Selective',()=>run(full+' /Selective')],['Global',()=>run(full+' /Global')],['Universal',()=>run(full+' /Universal')],['Anuluj',()=>osc('Anulowano zapis presetu')]]);
 }
 function storeSfx(c){if(!/^Store\b/i.test(c||''))return '';const x=[S.storeOpt,stsStr()].filter(Boolean).join(' ');return x?' '+x:'';}
@@ -416,7 +417,8 @@ function closeStoreOpts(keep){soWrap.style.display='none';
 function chooseStoreOpt(o){
   if(soPending){const p=soPending;soPending=null;soWrap.style.display='none';
     const rest=p.assign?'':[o,STS.ifne&&o?'':STS.ifne,STS.sel,STS.mode,STS.embed?'/Embed':'',STS.input?'/InputFilter "No"':'',STS.look?'/Look':'',STS.cueonly?'/CueOnly':''].filter(Boolean).join(' ');
-    const full=[p.cmd,p.obj,rest].filter(Boolean).join(' ');cmdSend(full);S.cmd='';S.storeOpt='';if(!p.assign)afterStore(full);showCmd();return;}
+    const full0=[p.cmd,p.obj,rest].filter(Boolean).join(' ');S.cmd='';S.storeOpt='';showCmd();
+    presetGate(full0,full=>{cmdSend(full);if(!p.assign)afterStore(full);});return;}
 }
 function storeTargetExists(obj){
   let m=/^Preset (\d+)\.(\d+)$/.exec(obj);if(m){const P=POOLS['PRE'+m[1]+'.'];return P&&P.items[+m[2]]?{label:'Preset '+m[1]+'.'+m[2]+' "'+P.items[+m[2]].name+'"'}:null;}
