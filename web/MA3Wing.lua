@@ -358,17 +358,22 @@ end
 local function execInfo()
     local out, sig = {}, {}
     for _, n in ipairs(EXECS) do
-        local name, col = '', ''
+        local name, col, fad, kp, kind = '', '', '', '', ''
         local ex = execHandle(n)
         if ex ~= nil then
             local obj = prop(ex, 'object')
             if obj ~= nil and type(obj) ~= 'string' then
                 name = clean(prop(obj, 'name'))
                 col = appearanceColor(obj)
+                -- v83: funkcja fadera / klawisza i rodzaj obiektu (wyglad MA3 w apce)
+                local okf, f0 = pcall(function() return ex:Get('Fader', Enums.Roles.Display) end); fad = okf and clean(f0 or '') or ''
+                local okk, k0 = pcall(function() return ex:Get('KeyPress', Enums.Roles.Display) end); kp = okk and clean(k0 or '') or ''
+                local okc, c0 = pcall(function() return obj:GetClass() end); c0 = okc and tostring(c0) or ''
+                kind = c0 == 'Group' and 'G' or (c0 == 'Sequence' and 'S' or '')
             end
             if name == '' then name = clean(prop(ex, 'name')) end
         end
-        out[n] = name .. '|' .. col
+        out[n] = name .. '|' .. col .. '|' .. fad .. '|' .. kp .. '|' .. kind
         sig[#sig + 1] = out[n]
     end
     return out, table.concat(sig, ';')
@@ -828,7 +833,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v82): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v83): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +944,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v82): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v83): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1889,9 +1894,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v82), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v83), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v82), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v83), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
