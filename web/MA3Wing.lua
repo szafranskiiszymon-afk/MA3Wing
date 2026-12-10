@@ -325,6 +325,8 @@ end
 local EXECS = {}
 for _, base in ipairs({100, 200, 300, 400}) do for i = 1, COLUMNS do EXECS[#EXECS + 1] = base + i end end
 for i = 1, 8 do EXECS[#EXECS + 1] = 190 + i; EXECS[#EXECS + 1] = 290 + i end   -- Xkeys
+XFAD = {}   -- v86: wartosci faderow 191-198 / 291-298 (pasek egzekutorow w panelu "Ekran MA")
+for i = 1, 8 do XFAD[#XFAD + 1] = 190 + i; XFAD[#XFAD + 1] = 290 + i end
 
 local dumped = false
 local function firstNum(h, names)
@@ -398,6 +400,7 @@ local function viaDataPool(kind, t)
     if not okd or dp == nil then return {} end
     if kind == 'GRP' then return children(prop(dp, 'groups')) end
     if kind == 'SEQ' then return children(prop(dp, 'sequences')) end
+    if kind == 'PLG' then return children(prop(dp, 'plugins')) end
     if kind ~= 'PRE' then return {} end
     local pp = prop(dp, 'presetpools')
     for _, pool in ipairs(children(pp)) do
@@ -585,7 +588,7 @@ local function poolScan()
     scan('GRP', 'Group 1 Thru ' .. POOL_MAX, 'GRP')
     seqHandles = {}
     scan('SEQ', 'Sequence 1 Thru ' .. POOL_MAX, 'SEQ')   -- v85
-    scan('VIEW', 'View 1 Thru 100', 'VIEW')               -- v85: nazwy widokow (przyciski z prawej w panelu)
+    scan('PLG', 'Plugin 1 Thru 100', 'PLG')               -- v86: pula pluginow (panel "Ekran MA", widok 2)
     for _, t in ipairs(PRESET_POOLS) do scan('PRE' .. t .. '.', 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX, 'PRE', t) end
     if not presetInfoReported then
         presetInfoReported = true
@@ -1323,6 +1326,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, base in ipairs(ROWS) do
         for i = 1, COLUMNS do local n = base + i; put('/Page' .. page .. '/Fader' .. n, vals[n] or 0) end
     end
+    for _, n in ipairs(XFAD) do if vals[n] then put('/Page' .. page .. '/Fader' .. n, vals[n]) end end
     for _, n in ipairs(EXECS) do if execs and execs[n] then put('EXEC' .. n, execs[n]) end end
     if cmd ~= nil then put('CMDLINE', clean(cmd)) end
     for _, kv in ipairs(SEQL) do put(kv[1], kv[2]) end
@@ -1931,9 +1935,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v85), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v86), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v85), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v86), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2016,6 +2020,8 @@ local function run()
                 if last[n] ~= v then changed = true end
             end
         end
+        if tick % 3 == 0 then for _, n in ipairs(XFAD) do vals[n] = math.floor(faderValue(n) + 0.5) end end   -- v86
+        for _, n in ipairs(XFAD) do if vals[n] == nil then vals[n] = last[n] end; if vals[n] ~= nil and last[n] ~= vals[n] then changed = true end end
         if net and tick % 5 == 4 then               -- v48: most prosi o ponowne wyslanie (restart mostu: A=wszystko, nowy iPad: F=fadery)
             local rv = userVar('MA3W_RESYNC')
             if not resyncInit then resyncInit, lastResync = true, rv
