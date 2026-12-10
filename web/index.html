@@ -533,25 +533,31 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .05s',par);
   const line=el('div','position:absolute;left:0;right:0;top:0;height:3px',c);
   el('div','position:absolute;left:4px;top:4px;font:500 8px ui-monospace,Menlo,monospace;color:#8e8e93',c,String(no));
-  const body=el('div','position:absolute;left:2px;right:2px;top:9px;bottom:15px;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
-  const nameBar=el('div','position:absolute;left:0;right:0;bottom:0;height:15px;background:#000;color:#fff;font:600 9.5px/15px -apple-system,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;display:none',c);   // executor name on a black strip
+  c.style.display='flex';c.style.flexDirection='column';
+  el('div','height:9px;flex:none',c);
+  const body=el('div','flex:1;min-height:0;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
+  // executor name on a black strip: whole name, wraps to 2 lines and shrinks if needed
+  const nameBar=el('div','flex:none;background:#000;color:#fff;font:600 9.5px/10.5px -apple-system,sans-serif;text-align:center;word-break:normal;overflow-wrap:normal;padding:2px 1px;display:none;letter-spacing:-.2px',c);
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'1px solid #000':'1px solid #1e1e22';
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
   c.set=(has,label,fn,lc)=>{c.has=has;look(has);line.style.background=has?lc:'transparent';
     body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';
-    nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
+    nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
+    if(has)requestAnimationFrame(()=>{nameBar.style.wordBreak='normal';let f=9.5;   // shrink until whole words fit in 2 lines; break words only as a last resort
+      while(f>7&&(nameBar.scrollHeight>25||nameBar.scrollWidth>nameBar.clientWidth+1)){f-=0.5;nameBar.style.fontSize=f+'px';}
+      if(nameBar.scrollWidth>nameBar.clientWidth+1)nameBar.style.wordBreak='break-word';});c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
   c.addEventListener('pointerdown',e=>{e.preventDefault();vib();c.style.filter='brightness(1.7)';c.style.transform='translateY(2px)';c.style.boxShadow='none';dn();});
   const u=()=>{c.style.filter='';c.style.transform='';look(c.has);up();};c.addEventListener('pointerup',u);c.addEventListener('pointercancel',u);
   return c;}
 // optional third bank 211-215 (top bar "+5"), remembered on the iPad
-const ex=el('div',(EX15?'flex:1;min-width:0':'width:470px;flex:none')+';display:flex;gap:'+(EX15?10:12)+'px;overflow:hidden',body);   // +5: faders take the whole width, command section in the drawer
+const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'px;flex:none')+';display:flex;gap:'+(EX15?10:12)+'px;overflow:hidden',body);   // +5: faders take the whole width, command section in the drawer
 (EX15?[[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]]:[[1,2,3,4,5],[6,7,8,9,10]]).forEach(block=>{
   const b=el('div','flex:1 1 0;min-width:0;display:flex;gap:3px',ex);
   block.forEach(i=>{
     const c=el('div','flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px',b);
     const fx=200+i;
-    const topKey=n=>{if(WSTYLE==='ma'){const kc=maKeyCell(c,n,40,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);}
+    const topKey=n=>{if(WSTYLE==='ma'){const kc=maKeyCell(c,n,44,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);}
       else exReg(n,'key',key(c,String(n),'height:40px',()=>keyMsg(n,1),()=>keyMsg(n,0),'≡'),'≡');};
     const k4=exReg(400+i,'knob',knob(c,400+i));topKey(400+i);
     el('div','height:8px',c);
@@ -562,8 +568,8 @@ const ex=el('div',(EX15?'flex:1;min-width:0':'width:470px;flex:none')+';display:
       exReg(fx,'hdr',hd);
       const bar=maBar(c,()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
       exReg(fx,'bar',bar);
-      const kc2=maKeyCell(c,fx,42,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
-      const kc1=maKeyCell(c,100+i,42,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
+      const kc2=maKeyCell(c,fx,46,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
+      const kc1=maKeyCell(c,100+i,46,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
       redrawAll.push(()=>{bar.draw();k4.draw();k3.draw();});
       return;}
     el('div','height:18px',c);
