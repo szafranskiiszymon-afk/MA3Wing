@@ -325,6 +325,7 @@ function applyExec(n,v){
   e.hdr&&(e.hdr.style.borderTopColor=line,e.hdr.style.background=name?'#26272c':'#111113');
   if(e.hdr&&name)fitText(e.hdr.firstChild,fad?16:24,10,7);
   if(e.kc)e.kc.set(!!name,name,kfn,line);
+  if(e.bar)e.bar.setCol(name?(col||(kind==='G'?'#2f6fe0':kind==='S'?'#ffc71a':'')):'');
 }
 
 // command line keypad logic
@@ -523,6 +524,7 @@ function maBar(par,get,set){   // tall bar fader: grey fill from the bottom, val
   const bar=el('div','flex:1;min-height:80px;position:relative;background:#050506;border:1px solid #1c1c20;overflow:hidden;touch-action:none',par);
   const fill=el('div','position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#7a7b80,#4e4f55)',bar);
   const lab=el('div','position:absolute;left:0;right:0;text-align:center;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#2c2d32;height:15px;line-height:15px',bar);
+  bar.setCol=col=>{fill.style.background=col?'linear-gradient('+col+','+shade(col,0.55)+')':'linear-gradient(#7a7b80,#4e4f55)';};   // fill in the executor colour
   bar.draw=()=>{const v=get()||0;fill.style.height=v+'%';fill.style.display=v>0?'block':'none';lab.textContent=v+'%';lab.style.bottom=v>=97?'calc(100% - 15px)':v+'%';};
   let st=null;
   bar.addEventListener('pointerdown',e=>{e.preventDefault();bar.setPointerCapture(e.pointerId);touching++;st={y:e.clientY,v:get()||0,h:bar.clientHeight};bar.style.borderColor='#ffc71a';});
@@ -888,7 +890,7 @@ function renderPB(){pbSig=PB.page+'|'+PB.items.map(it=>it.no+it.name+it.col+it.f
         if(f.fad)el('div','font:500 9px/1.1 -apple-system,sans-serif;color:#c7c7cc',hd,'['+esc(f.fad)+']');}
       // bar fader
       const bar=el('div','flex:1;min-height:80px;position:relative;background:'+(f?'#050506':'#0a0a0b')+';border:1px solid #1c1c20;overflow:hidden;touch-action:none',col);
-      const fill=el('div','position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#7a7b80,#4e4f55)',bar);
+      const fc=f?lineCol(f):'';const fill=el('div','position:absolute;left:0;right:0;bottom:0;background:'+(fc?'linear-gradient('+fc+','+shade(fc,0.55)+')':'linear-gradient(#7a7b80,#4e4f55)'),bar);
       const lab=el('div','position:absolute;left:0;right:0;text-align:center;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#2c2d32;height:15px;line-height:15px',bar);
       const draw=()=>{const v=f?(PB.v[n]||0):0;fill.style.height=v+'%';fill.style.display=f&&v>0?'block':'none';
         lab.textContent=f?v+'%':'0.0%';lab.style.bottom=f?'calc('+v+'% - 0px)':'0';lab.style.color=f?'#fff':'#555';lab.style.background=f?'#2c2d32':'transparent';
