@@ -471,6 +471,7 @@ pageEl=el('span','font:700 15px ui-monospace,Menlo,monospace;color:#ffc71a;width
 key(top,'▶','width:40px;height:34px;flex:none',()=>goPage(S.page+1));
 const tabBar=el('div','display:flex;gap:4px;flex:none',top);
 let theme='ma';try{theme=localStorage.getItem('ma3wing.theme')||'ma';}catch(e){}
+let EX15=false;try{EX15=localStorage.getItem('ma3wing.ex15')==='1';}catch(e){}
 function isMA(){return theme==='ma';}
 function applyTheme(){stage.classList.toggle('ma',isMA());}
 applyTheme();
@@ -480,6 +481,7 @@ const cl=el('div','flex:1;min-width:0;height:36px;background:#000;border-radius:
 cmdEl=el('div','font:14px ui-monospace,Menlo,monospace;white-space:nowrap;flex:1;min-width:0;overflow:hidden',cl);
 lastEl=el('div','color:#8e8e93;white-space:nowrap;flex:none',cl,'—');lastEl.className='mono';
 if(NATIVE)key(top,'⚙','height:34px;width:34px;flex:none',()=>openSettings());
+key(top,EX15?'−5':'+5','height:34px;width:40px;flex:none;font-size:13px',()=>{try{localStorage.setItem('ma3wing.ex15',EX15?'0':'1')}catch(e){}location.reload();});
 key(top,'◐','height:34px;width:34px;flex:none',()=>{theme=isMA()?'classic':'ma';try{localStorage.setItem('ma3wing.theme',theme)}catch(e){}applyTheme();if(curTab==='Views')renderViews();});
 showCmd();
 
@@ -488,8 +490,9 @@ const body=el('div','flex:1;min-height:0;background:#1a1a1d;border-radius:14px;p
 const U=35,GP=4;
 
 // ===== executor section (8/7: knobs + keys 401/301, 6: faders 201, 5: keys 201/101)
-const ex=el('div','width:470px;flex:none;display:flex;gap:12px;overflow:hidden',body);
-[[1,2,3,4,5],[6,7,8,9,10]].forEach(block=>{
+// optional third bank 211-215 (top bar "+5"), remembered on the iPad
+const ex=el('div','width:'+(EX15?620:470)+'px;flex:none;display:flex;gap:'+(EX15?8:12)+'px;overflow:hidden',body);
+(EX15?[[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]]:[[1,2,3,4,5],[6,7,8,9,10]]).forEach(block=>{
   const b=el('div','flex:1 1 0;min-width:0;display:flex;gap:3px',ex);
   block.forEach(i=>{
     const c=el('div','flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px',b);
@@ -544,7 +547,7 @@ key(mb,'Go-','height:40px',()=>cmdSend('Go-'));
 key(mb,'Go+','height:40px;background:'+G+';color:#fff',()=>cmdSend('Go+'));
 
 // ===== command section
-const cs=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:14px',body);
+const cs=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:14px'+(EX15?';zoom:0.74':''),body);   // +5 faders: right side drawn smaller so everything fits
 
 // 2: dual encoders with encoder keys
 const er=el('div','display:flex;justify-content:space-between;padding:0 4px;height:104px',cs);
