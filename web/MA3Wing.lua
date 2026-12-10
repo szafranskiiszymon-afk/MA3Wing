@@ -540,6 +540,16 @@ local function presetColor(p)
     r, g, b = math.min(1, r + w * 0.6), math.min(1, g + w * 0.6), math.min(1, b + w * 0.6)
     return string.format('%02x%02x%02x', math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. '|'
 end
+local seqActSaid = false
+local function seqAction(h)   -- v87: "Object Action" sekwencji (Pool Default / Select / Flash / Go+ / Temp / Toggle / Goto / Load / None)
+    local a = ''
+    local ok, v = pcall(function() return h:Get('ObjectAction', Enums.Roles.Display) end)
+    if ok and v ~= nil then a = tostring(v) end
+    if a == '' then local o2, v2 = pcall(prop, h, 'objectaction'); if o2 and v2 ~= nil then a = tostring(v2) end end
+    a = clean(a)
+    if not seqActSaid then seqActSaid = true; say('akcja sekwencji (Object Action): ' .. (a ~= '' and a or 'NIE ODCZYTANA')) end
+    return a
+end
 local function poolScan()
     local out, keys = {}, {}
     local function scan(prefix, query, kind, t)
@@ -553,6 +563,7 @@ local function poolScan()
                     nums[#nums + 1] = no
                     if prefix == 'SEQ' then seqHandles[#seqHandles + 1] = {no, h} end
                     out[prefix .. no] = clean(prop(h, 'name')) .. '|' .. appearanceColor(h)
+                    if prefix == 'SEQ' then out[prefix .. no] = out[prefix .. no] .. '|' .. seqAction(h) end   -- v87: Object Action sekwencji
                     keys[#keys + 1] = prefix .. no
                     if prefix == 'PRE4.' then
                         if presetColorCache[no] == nil or (presetInfoQueue % 135) < 5 then
@@ -1935,9 +1946,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v86), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v87), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v86), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v87), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 

@@ -883,7 +883,7 @@ function poolFeedback(k,v){
   if(m[2]==='LIST'){P.list=v?v.split(',').map(Number):[];
     Object.keys(P.items).forEach(n=>{if(P.list.indexOf(+n)<0){P.parked[n]=P.items[n];delete P.items[n];}});
     P.list.forEach(n=>{if(!P.items[n])P.items[n]=P.parked[n]||{name:'',col:''};delete P.parked[n];});}
-  else{const q=v.split('|'),it={name:q[0]||'',col:/^#[0-9a-f]{6}$/i.test(q[1]||'')?q[1]:''};
+  else{const q=v.split('|'),it={name:q[0]||'',col:/^#[0-9a-f]{6}$/i.test(q[1]||'')?q[1]:'',act:(q[2]||'').trim()};   // SEQ: + Object Action (plugin v87)
     if(P.list&&P.list.indexOf(+m[2])<0)P.parked[+m[2]]=it;else P.items[+m[2]]=it;}
   if(m[1]==='SEQ'||m[1]==='PLG'){if(typeof scrFeedback==='function')scrFeedback('',null);return;}   // v85: Ekran MA panel
   clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},80);
@@ -1341,6 +1341,8 @@ VIEWBTN.forEach(v=>{const b=el('div','flex:1;position:relative;background:#2c2d3
     '<span style="position:absolute;left:5px;top:3px;font:600 12px -apple-system,sans-serif">'+v[0]+'</span><svg style="position:absolute;right:5px;top:4px" width="18" height="12" viewBox="0 0 18 12"><path d="M1 6C3.5 2 6 1 9 1s5.5 1 8 5c-2.5 4-5 5-8 5S3.5 10 1 6Z" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="9" cy="6" r="2.4" fill="#fff"/></svg>'+v[1]);
   vBtns[v[0]]=b;
   b.addEventListener('pointerdown',e=>{e.preventDefault();vib();if(v[2]){saveScrTop();scrPool=v[2];renderScr(true);}else cmdSend('View '+v[0]);});});
+function seqAct(a){a=String(a||'').replace(/\s+/g,'').toLowerCase();   // MA's Object Action -> our name; Pool Default / unknown = Select (MA's pool default)
+  return {'select':'Select','flash':'Flash','go+':'Go+','go':'Go+','temp':'Temp','toggle':'Toggle','goto':'Goto','load':'Load','none':'None'}[a]||'Select';}
 const SEQ_TRI='<svg viewBox="0 0 40 30" width="62%" style="max-height:60%"><path d="M20 2 L38 28 L2 28 Z" fill="currentColor"/></svg>';
 let rowH=60;
 function poolTile(n,it,pool){
@@ -1351,13 +1353,19 @@ function poolTile(n,it,pool){
   t.style.background=col||'#3a3b3f';t.style.cursor='pointer';
   if(sel)t.style.boxShadow='inset 0 0 0 3px #fff';
   const lt=col?lum(col)>0.7:false;
-  if(pool==='SEQ')el('div','position:absolute;inset:16px 0 4px;display:flex;align-items:center;justify-content:center;color:'+(run?'rgba(255,255,255,.95)':'rgba(255,255,255,.35)'),t,SEQ_TRI);
+  const act=pool==='SEQ'?seqAct(it.act):'';
+  if(pool==='SEQ'&&act==='Go+')el('div','position:absolute;inset:16px 0 4px;display:flex;align-items:center;justify-content:center;color:'+(run?'rgba(255,255,255,.95)':'rgba(255,255,255,.35)'),t,SEQ_TRI);
+  if(pool==='SEQ'&&act&&act!=='Go+'&&act!=='Select')el('div','position:absolute;right:3px;top:3px;z-index:1;font:800 10px -apple-system,sans-serif;letter-spacing:.3px;color:#fff;background:rgba(0,0,0,.55);border-radius:3px;padding:1px 4px',t,act.toUpperCase());   // action badge (Toggle / Temp / Flash...)
   const nm=el('div','position:absolute;left:3px;right:3px;top:18px;bottom:4px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 16px/1.1 -apple-system,sans-serif;color:'+(lt?'#1c1c1e':'#fff')+';text-shadow:'+(lt?'none':'0 1px 2px #000')+';overflow:hidden',t,esc(it.name||''));
   fitText(nm,rowH-20,16,9);
-  let sx=0,sy=0;
-  t.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;t.style.filter='brightness(1.3)';});
-  t.addEventListener('pointerup',e=>{t.style.filter='';if(Math.abs(e.clientX-sx)<12&&Math.abs(e.clientY-sy)<12){vib();cmdSend(pool==='SEQ'?'Select Sequence '+n:'Call Plugin '+n);}});
-  t.addEventListener('pointercancel',()=>{t.style.filter='';});t.addEventListener('pointerleave',()=>{t.style.filter='';});
+  let sx=0,sy=0,held=false;
+  const mom=act==='Flash'||act==='Temp';   // momentary: on while pressed, like on the console
+  t.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;t.style.filter='brightness(1.3)';if(mom){held=true;vib();cmdSend(act+' On Sequence '+n);}});
+  const rel=()=>{t.style.filter='';if(held){held=false;cmdSend(act+' Off Sequence '+n);}};
+  t.addEventListener('pointerup',e=>{const tap=Math.abs(e.clientX-sx)<12&&Math.abs(e.clientY-sy)<12;rel();if(!tap||mom)return;
+    if(pool==='PLG'){vib();cmdSend('Call Plugin '+n);return;}
+    const c={'Select':'Select','Go+':'Go+','Toggle':'Toggle','Goto':'Goto','Load':'Load'}[act];if(c){vib();cmdSend(c+' Sequence '+n);}});
+  t.addEventListener('pointercancel',rel);t.addEventListener('pointerleave',rel);
 }
 function renderPoolGrid(jump){
   const P=POOLS[scrPool]||{items:{},list:[]},sp=SCR_POOLS[scrPool];
