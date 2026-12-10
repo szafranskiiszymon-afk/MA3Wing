@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v81): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v82): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v81): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v82): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1712,7 +1712,12 @@ local function pbUpdate()
                 local no = tonumber(prop(ex, 'no'))
                 local obj = prop(ex, 'object')
                 local col = no and no % 100 or 0
-                if no and col >= PB_COL_FROM and col <= PB_COL_TO and obj ~= nil and type(obj) ~= 'string' then pbEx[#pbEx + 1] = {no, ex, clean(prop(obj, 'name')), appearanceColor(obj)} end
+                if no and col >= PB_COL_FROM and col <= PB_COL_TO and obj ~= nil and type(obj) ~= 'string' then
+                    -- v82: funkcja fadera (Master/Temp...), funkcja klawisza (Toggle/Go+/SelectFixtures...), rodzaj obiektu (G grupa / S sekwencja)
+                    local function disp(k) local okd, d = pcall(function() return ex:Get(k, Enums.Roles.Display) end); return okd and clean(d or '') or '' end
+                    local cls = oscClass(obj)
+                    pbEx[#pbEx + 1] = {no, ex, clean(prop(obj, 'name')), appearanceColor(obj), disp('Fader'), disp('KeyPress'), cls == 'Group' and 'G' or (cls == 'Sequence' and 'S' or '')}
+                end
             end
         end
     end
@@ -1721,7 +1726,7 @@ local function pbUpdate()
         local items = {}
         for _, e in ipairs(pbEx) do
             local okv, fv = pcall(function() return e[2]:GetFader({}) end)
-            items[#items + 1] = e[1] .. '~' .. e[3] .. '~' .. e[4] .. '~' .. ((okv and type(fv) == 'number') and string.format('%.0f', fv) or '')
+            items[#items + 1] = e[1] .. '~' .. e[3] .. '~' .. e[4] .. '~' .. ((okv and type(fv) == 'number') and string.format('%.0f', fv) or '') .. '~' .. (e[5] or '') .. '~' .. (e[6] or '') .. '~' .. (e[7] or '')
         end
         v = pbNo .. '|' .. clean(pbName) .. '#' .. table.concat(items, ';')
     end
@@ -1884,9 +1889,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v81), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v82), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v81), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v82), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
