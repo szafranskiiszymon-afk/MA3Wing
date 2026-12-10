@@ -540,7 +540,7 @@ function fitText(e,maxH,from,min){if(!e)return;requestAnimationFrame(()=>{e.styl
   while(f>min&&(e.scrollHeight>maxH+1||e.scrollWidth>e.clientWidth+1)){f-=0.5;e.style.fontSize=f+'px';}
   if(e.scrollWidth>e.clientWidth+1)e.style.wordBreak='break-word';});}
 function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, own border and shadow, colour line on top
-  const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .05s',par);
+  const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .14s cubic-bezier(.2,.8,.3,1.2),box-shadow .14s ease-out,background .14s ease-out',par);
   const line=el('div','position:absolute;left:0;right:0;top:0;height:3px',c);
   el('div','position:absolute;left:4px;top:4px;font:500 8px ui-monospace,Menlo,monospace;color:#8e8e93',c,String(no));
   c.style.display='flex';c.style.flexDirection='column';
@@ -557,8 +557,17 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
     if(has)requestAnimationFrame(()=>{nameBar.style.wordBreak='normal';let f=9.5;   // shrink until whole words fit in 2 lines; break words only as a last resort
       while(f>7&&(nameBar.scrollHeight>25||nameBar.scrollWidth>nameBar.clientWidth+1)){f-=0.5;nameBar.style.fontSize=f+'px';}
       if(nameBar.scrollWidth>nameBar.clientWidth+1)nameBar.style.wordBreak='break-word';});c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
-  c.addEventListener('pointerdown',e=>{e.preventDefault();vib();c.style.filter='brightness(1.7)';c.style.transform='translateY(2px)';c.style.boxShadow='none';dn();});
-  const u=()=>{c.style.filter='';c.style.transform='';look(c.has);up();};c.addEventListener('pointerup',u);c.addEventListener('pointercancel',u);
+  // press: sinks in quickly (scale + down), lights up in the executor colour; release: springs back
+  let held=false;
+  c.addEventListener('pointerdown',e=>{e.preventDefault();vib();held=true;try{c.setPointerCapture(e.pointerId);}catch(_){}
+    c.style.transition='transform .05s ease-out,box-shadow .05s ease-out,background .05s ease-out';
+    c.style.transform='translateY(2px) scale(0.95)';
+    if(c.has){const lc=c.lc||'#8e8e93';c.style.background='linear-gradient('+shade(lc,0.95)+','+shade(lc,0.6)+')';c.style.boxShadow='0 0 12px '+lc+', inset 0 0 8px rgba(255,255,255,.25)';}
+    else c.style.boxShadow='inset 0 2px 4px #000';
+    dn();});
+  const u=()=>{if(!held)return;held=false;c.style.transition='transform .16s cubic-bezier(.2,.8,.3,1.4),box-shadow .2s ease-out,background .2s ease-out';
+    c.style.transform='';look(c.has);up();};
+  c.addEventListener('pointerup',u);c.addEventListener('pointercancel',u);c.addEventListener('lostpointercapture',u);
   return c;}
 // optional third bank 211-215 (top bar "+5"), remembered on the iPad
 const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'px;flex:none')+';display:flex;gap:'+(EX15?10:12)+'px;overflow:hidden',body);   // +5: faders take the whole width, command section in the drawer
