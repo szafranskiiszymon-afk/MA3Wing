@@ -558,26 +558,33 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const topSp=el('div','height:9px;flex:none',c);
   const body=el('div','flex:1;min-height:0;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
   // running sequence: green cue strip in the flow, between the (hidden) icon and the name - nothing covers anything
-  const cueB=el('div','flex:1;min-height:0;display:none;align-items:center;justify-content:center;margin:4px 3px 3px;padding:1px 3px;border-radius:3px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;overflow:hidden',c);
+  const cueB=el('div','flex:1;min-height:0;display:none;align-items:center;justify-content:center;margin:3px 2px 2px;padding:0 2px;border-radius:3px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;overflow:hidden',c);
   // executor name on a black strip: whole name, wraps to 2 lines and shrinks if needed
   const nameBar=el('div','flex:none;background:#000;color:#fff;font:600 9.5px/10.5px -apple-system,sans-serif;text-align:center;word-break:normal;overflow-wrap:normal;padding:2px 1px;display:none;letter-spacing:-.2px',c);
+  c.fitName=()=>requestAnimationFrame(()=>{let one=!!(c.cueSt&&c.cueSt[0]);   // with a running cue the name takes one line, so the cue gets the room
+    nameBar.style.wordBreak='normal';nameBar.style.whiteSpace=one?'nowrap':'normal';nameBar.style.textOverflow=one?'ellipsis':'';nameBar.style.overflow=one?'hidden':'';
+    const cue=one;nameBar.style.lineHeight=cue?'1.02':'10.5px';nameBar.style.padding=cue?'1px 1px 2px':'2px 1px';   // tighter name when a cue shares the key
+    let f=9.5;nameBar.style.fontSize=f+'px';const lim=one?13:25;
+    const tw=()=>{if(!one)return nameBar.scrollWidth>nameBar.clientWidth+1;const m=document.createElement('span');m.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:600 '+f+'px -apple-system,sans-serif;letter-spacing:-.2px';m.textContent=nameBar.textContent;document.body.appendChild(m);const w=m.offsetWidth;m.remove();return w>nameBar.clientWidth-2;};
+    while(f>(one?8:7)&&(nameBar.scrollHeight>lim||tw())){f-=0.5;nameBar.style.fontSize=f+'px';}
+    if(one&&tw()){one=false;nameBar.style.whiteSpace='normal';nameBar.style.textOverflow='';nameBar.style.overflow='';   // too long for one readable line: two lines
+      while(f>7&&(nameBar.scrollHeight>25||nameBar.scrollWidth>nameBar.clientWidth+1)){f-=0.5;nameBar.style.fontSize=f+'px';}}
+    if(!one&&nameBar.scrollWidth>nameBar.clientWidth+1)nameBar.style.wordBreak='break-word';});
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'2px solid '+(c.lc||'#5a5d66'):'1px solid #1e1e22';   // whole outline in the executor colour
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
   // running sequence: green strip on top with cue number + name (instead of the exec number and the icon)
   c.setCue=(no,name)=>{c.cueSt=[no,name];numEl.style.display=no?'none':'block';topSp.style.display=no?'none':'block';body.style.display=no?'none':'flex';
-    if(!no){cueB.style.display='none';return;}
+    c.fitName();if(!no){cueB.style.display='none';return;}
     cueB.style.display='flex';cueB.innerHTML='<div style="max-width:100%"><span style="font-family:ui-monospace,Menlo,monospace">▸'+esc(no)+'</span>'+(name?' '+esc(name):'')+'</div>';
-    requestAnimationFrame(()=>{const t=cueB.firstChild;if(!t)return;let f=9;   // shrink until it fits the space left above the name
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{const t=cueB.firstChild;if(!t)return;let f=9;   // shrink until it fits the space left above the name
       const ov=()=>t.scrollHeight>cueB.clientHeight-2||t.scrollWidth>cueB.clientWidth-6;
-      t.style.cssText='max-width:100%';while(f>5.5&&ov()){f-=0.5;t.style.fontSize=f+'px';}
-      if(ov()){const lh=f*1.1,n=Math.max(1,Math.floor((cueB.clientHeight-2)/lh));t.style.cssText='max-width:100%;font-size:'+f+'px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:'+n+';overflow:hidden;word-break:break-word';}});};   // whole cue name: up to 2 lines, smaller font if needed
+      t.style.cssText='max-width:100%;font-size:9px';while(f>6.5&&ov()){f-=0.5;t.style.fontSize=f+'px';}
+      if(ov()){const lh=f*1.1,n=Math.max(1,Math.floor((cueB.clientHeight-2)/lh));t.style.cssText='max-width:100%;font-size:'+f+'px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:'+n+';overflow:hidden;word-break:break-word';}}));};   // whole cue name: up to 2 lines, smaller font if needed
   c.set=(has,label,fn,lc)=>{c.has=has;c.lc=lc;look(has);line.style.background=has?lc:'transparent';
     body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';if(c.cueSt)c.setCue(c.cueSt[0],c.cueSt[1]);
     nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
-    if(has)requestAnimationFrame(()=>{nameBar.style.wordBreak='normal';let f=9.5;   // shrink until whole words fit in 2 lines; break words only as a last resort
-      while(f>7&&(nameBar.scrollHeight>25||nameBar.scrollWidth>nameBar.clientWidth+1)){f-=0.5;nameBar.style.fontSize=f+'px';}
-      if(nameBar.scrollWidth>nameBar.clientWidth+1)nameBar.style.wordBreak='break-word';});c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
+    if(has)c.fitName();c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
   // press: sinks in quickly (scale + down), lights up in the executor colour; release: springs back
   let held=false;
   c.addEventListener('pointerdown',e=>{e.preventDefault();vib();held=true;try{c.setPointerCapture(e.pointerId);}catch(_){}
