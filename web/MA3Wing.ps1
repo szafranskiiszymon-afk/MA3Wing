@@ -532,6 +532,12 @@ try {
     [void][MA3Wing.Power]::SetThreadExecutionState([uint32]2147483651)   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
     Write-Host "  Laptop nie przejdzie w uspienie ani wygaszacz, dopoki to okno jest otwarte." -ForegroundColor DarkGray
 } catch { Write-Host "  Nie udalo sie zablokowac usypiania: $($_.Exception.Message)" -ForegroundColor Yellow }
+# --- klikniecie w to okno wlaczalo zaznaczanie tekstu (QuickEdit) i ZATRZYMYWALO most, az do Esc - wylaczamy to tylko dla tego okna ---
+try {
+    Add-Type -Namespace MA3Wing -Name Con -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int h); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);'
+    $hIn = [MA3Wing.Con]::GetStdHandle(-10); $cm = [uint32]0
+    if ([MA3Wing.Con]::GetConsoleMode($hIn, [ref]$cm)) { [void][MA3Wing.Con]::SetConsoleMode($hIn, [uint32]((([uint64]$cm) -band 4294967231) -bor 128)) }
+} catch {}
 if ($IsConsole) { Invoke-Line ("!resync`t-`tA" + [DateTime]::Now.Ticks) }   # konsola: popros wtyczke o wszystkie dane od nowa
 $ctxTask = $listener.GetContextAsync()
 foreach ($u in $udpIns) { $u.Task = $u.Sock.ReceiveAsync() }
