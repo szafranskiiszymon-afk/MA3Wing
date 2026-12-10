@@ -558,7 +558,7 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const topSp=el('div','height:9px;flex:none',c);
   const body=el('div','flex:1;min-height:0;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
   // running sequence: green cue strip in the flow, between the (hidden) icon and the name - nothing covers anything
-  const cueB=el('div','flex:1;min-height:0;display:none;align-items:center;justify-content:center;margin-top:3px;padding:1px 2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;overflow:hidden',c);
+  const cueB=el('div','flex:1;min-height:0;display:none;align-items:center;justify-content:center;margin:4px 3px 3px;padding:1px 3px;border-radius:3px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;overflow:hidden',c);
   // executor name on a black strip: whole name, wraps to 2 lines and shrinks if needed
   const nameBar=el('div','flex:none;background:#000;color:#fff;font:600 9.5px/10.5px -apple-system,sans-serif;text-align:center;word-break:normal;overflow-wrap:normal;padding:2px 1px;display:none;letter-spacing:-.2px',c);
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'2px solid '+(c.lc||'#5a5d66'):'1px solid #1e1e22';   // whole outline in the executor colour
@@ -568,8 +568,10 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   c.setCue=(no,name)=>{c.cueSt=[no,name];numEl.style.display=no?'none':'block';topSp.style.display=no?'none':'block';body.style.display=no?'none':'flex';
     if(!no){cueB.style.display='none';return;}
     cueB.style.display='flex';cueB.innerHTML='<div style="max-width:100%"><span style="font-family:ui-monospace,Menlo,monospace">▸'+esc(no)+'</span>'+(name?' '+esc(name):'')+'</div>';
-    requestAnimationFrame(()=>{const t=cueB.firstChild;if(!t)return;let f=9;t.style.fontSize=f+'px';   // shrink until it fits the space left above the name
-      while(f>6&&(t.scrollHeight>cueB.clientHeight-2||t.scrollWidth>cueB.clientWidth-3)){f-=0.5;t.style.fontSize=f+'px';}});};   // whole cue name: up to 2 lines, smaller font if needed
+    requestAnimationFrame(()=>{const t=cueB.firstChild;if(!t)return;let f=9;   // shrink until it fits the space left above the name
+      const ov=()=>t.scrollHeight>cueB.clientHeight-2||t.scrollWidth>cueB.clientWidth-6;
+      t.style.cssText='max-width:100%';while(f>5.5&&ov()){f-=0.5;t.style.fontSize=f+'px';}
+      if(ov()){const lh=f*1.1,n=Math.max(1,Math.floor((cueB.clientHeight-2)/lh));t.style.cssText='max-width:100%;font-size:'+f+'px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:'+n+';overflow:hidden;word-break:break-word';}});};   // whole cue name: up to 2 lines, smaller font if needed
   c.set=(has,label,fn,lc)=>{c.has=has;c.lc=lc;look(has);line.style.background=has?lc:'transparent';
     body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';if(c.cueSt)c.setCue(c.cueSt[0],c.cueSt[1]);
     nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
