@@ -1289,7 +1289,9 @@ const plz=pk(sR,'Please','please','',G,W);plz.style.gridColumn='span 2';
 const drawer=el('div','position:absolute;right:0;top:56px;bottom:8px;width:660px;background:#1a1a1d;border-radius:14px 0 0 14px;box-shadow:-8px 0 24px #000;padding:12px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;z-index:5;transform:translateX(110%);transition:transform .22s ease',stage);drawer.classList.add('mabody');
 const dHead=el('div','display:flex;align-items:center;height:30px;flex:none',drawer);
 el('div',LBL,dHead,'Sekcja komend');
-key(dHead,'Zamknij ▶','height:30px;width:96px;flex:none',()=>setDrawer(false));
+// big close key in the free space under the last encoder (next to GM)
+{const zb=el('div','position:absolute;right:14px;top:226px;width:40px;height:190px;background:#ffc71a;color:#1a1400;border-radius:10px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 13px -apple-system,sans-serif;letter-spacing:.5px;box-shadow:-2px 0 8px #000;z-index:2;touch-action:none;cursor:pointer',drawer,'ZAMKNIJ ▶');
+  zb.addEventListener('pointerdown',e=>{e.preventDefault();vib();setDrawer(false);});}   // same style as the "◀ KLAWIATURA" handle, a bit wider
 const dBody=el('div','flex:1;min-height:0;display:flex',drawer);
 const handle=el('div','position:absolute;right:0;top:300px;width:26px;height:160px;background:#ffc71a;color:#1a1400;border-radius:10px 0 0 10px;display:none;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 12px -apple-system,sans-serif;box-shadow:-2px 0 8px #000;z-index:4;touch-action:none',stage,'◀ KLAWIATURA');
 handle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setDrawer(true);});
