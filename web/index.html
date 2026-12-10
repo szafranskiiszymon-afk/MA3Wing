@@ -533,12 +533,14 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .05s',par);
   const line=el('div','position:absolute;left:0;right:0;top:0;height:3px',c);
   el('div','position:absolute;left:4px;top:4px;font:500 8px ui-monospace,Menlo,monospace;color:#8e8e93',c,String(no));
-  const body=el('div','position:absolute;inset:11px 2px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#f2f2f7;overflow:hidden',c);
+  const body=el('div','position:absolute;left:2px;right:2px;top:9px;bottom:15px;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
+  const nameBar=el('div','position:absolute;left:0;right:0;bottom:0;height:15px;background:#000;color:#fff;font:600 9.5px/15px -apple-system,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;display:none',c);   // executor name on a black strip
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'1px solid #000':'1px solid #1e1e22';
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
   c.set=(has,label,fn,lc)=>{c.has=has;look(has);line.style.background=has?lc:'transparent';
-    body.innerHTML=has?'<span style="font-size:14px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span><span style="font:500 9px/1.1 -apple-system,sans-serif;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">'+esc(fn||label)+'</span>':'';};
+    body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';
+    nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';c.title=has?(label||'')+(fn?' ('+fn+')':''):'';};
   c.addEventListener('pointerdown',e=>{e.preventDefault();vib();c.style.filter='brightness(1.7)';c.style.transform='translateY(2px)';c.style.boxShadow='none';dn();});
   const u=()=>{c.style.filter='';c.style.transform='';look(c.has);up();};c.addEventListener('pointerup',u);c.addEventListener('pointercancel',u);
   return c;}
