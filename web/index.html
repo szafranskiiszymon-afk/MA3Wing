@@ -1330,7 +1330,7 @@ const sInfo=el('div','position:absolute;inset:0;display:flex;flex-direction:colu
 let sFrame=null;
 {const zb=el('div','height:30px;width:220px;flex:none;background:#ffc71a;color:#1a1400;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 13px -apple-system,sans-serif;letter-spacing:.5px;touch-action:none;cursor:pointer',sHead,'ZAMKNIJ ▼');
   zb.addEventListener('pointerdown',e=>{e.preventDefault();vib();setScreen(false);});}
-const sHandle=el('div','position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:200px;height:20px;background:#5ac8fa;color:#00202e;border-radius:10px 10px 0 0;display:flex;align-items:center;justify-content:center;font:700 12px -apple-system,sans-serif;letter-spacing:.5px;box-shadow:0 -2px 8px #000;z-index:4;touch-action:none;cursor:pointer',stage,'▲ EKRAN MA');
+const sHandle=el('div','position:absolute;left:806px;bottom:0;width:180px;height:20px;background:#5ac8fa;color:#00202e;border-radius:10px 10px 0 0;display:flex;align-items:center;justify-content:center;font:700 12px -apple-system,sans-serif;letter-spacing:.5px;box-shadow:0 -2px 8px #000;z-index:4;touch-action:none;cursor:pointer',stage,'▲ EKRAN MA');
 sHandle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setScreen(true);});
 function setScreen(o){if(o){setDrawer(false);
     if(!sFrame&&!window.MA3_DEMO){sFrame=el('iframe','position:absolute;inset:0;width:100%;height:100%;border:0;background:#000',sBox);sFrame.src=MAREM;sFrame.allow='fullscreen';}}   // loaded on first open, then kept (session stays logged in)
