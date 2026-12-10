@@ -326,6 +326,10 @@ function applyExec(n,v){
   if(e.hdr&&name)fitText(e.hdr.firstChild,fad?16:24,10,7);
   if(e.kc)e.kc.set(!!name,name,kfn,line);
   if(e.bar)e.bar.setCol(name?(col||(kind==='G'?'#2f6fe0':kind==='S'?'#ffc71a':'')):'');
+  const cueNo=q[5]||'',cueName=q[6]||'';
+  if(e.cue){if(!cueNo)e.cue.style.display='none';else{e.cue.style.display='block';   // running sequence: current cue under the header
+    e.cue.innerHTML='<span style="font-family:ui-monospace,Menlo,monospace">▸ '+esc(cueNo)+'</span>'+(cueName?' '+esc(cueName):'');fitText(e.cue,22,9,7);}}
+  if(e.kc)e.kc.setCue(cueNo);
 }
 
 // command line keypad logic
@@ -528,6 +532,7 @@ function maBar(par,get,set){   // tall bar fader: grey fill from the bottom, val
   const lab=el('div','position:absolute;left:0;right:0;text-align:center;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#2c2d32;height:15px;line-height:15px',bar);
   // fill in the executor colour, brighter the higher the fader (20% dark … 100% full colour)
   bar.setCol=col=>{bar.col=col;bar.draw&&bar.draw();};
+
   bar.draw=()=>{const v=get()||0;fill.style.height=v+'%';fill.style.background=fillCol(bar.col,v);fill.style.display=v>0?'block':'none';lab.textContent=v+'%';lab.style.bottom=v>=97?'calc(100% - 15px)':v+'%';};
   let st=null;
   bar.addEventListener('pointerdown',e=>{e.preventDefault();bar.setPointerCapture(e.pointerId);touching++;st={y:e.clientY,v:get()||0,h:bar.clientHeight};bar.style.borderColor='#ffc71a';});
@@ -542,7 +547,7 @@ function fitText(e,maxH,from,min){if(!e)return;requestAnimationFrame(()=>{e.styl
 function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, own border and shadow, colour line on top
   const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .14s cubic-bezier(.2,.8,.3,1.2),box-shadow .14s ease-out,background .14s ease-out',par);
   const line=el('div','position:absolute;left:0;right:0;top:0;height:3px',c);
-  el('div','position:absolute;left:4px;top:4px;font:500 8px ui-monospace,Menlo,monospace;color:#8e8e93',c,String(no));
+  const numEl=el('div','position:absolute;left:4px;top:4px;font:500 8px ui-monospace,Menlo,monospace;color:#8e8e93',c,String(no));
   c.style.display='flex';c.style.flexDirection='column';
   el('div','height:9px;flex:none',c);
   const body=el('div','flex:1;min-height:0;display:flex;align-items:center;justify-content:center;color:#f2f2f7;overflow:hidden',c);
@@ -551,6 +556,8 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'2px solid '+(c.lc||'#5a5d66'):'1px solid #1e1e22';   // whole outline in the executor colour
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
+  const cueB=el('div','position:absolute;left:3px;top:3px;padding:0 3px;border-radius:3px;background:#1d6b2c;color:#fff;font:600 8px/11px ui-monospace,Menlo,monospace;display:none;z-index:1',c);
+  c.setCue=no=>{cueB.style.display=no?'block':'none';cueB.textContent=no?'▸ '+no:'';numEl.style.display=no?'none':'block';};   // running: cue number instead of the exec number
   c.set=(has,label,fn,lc)=>{c.has=has;c.lc=lc;look(has);line.style.background=has?lc:'transparent';
     body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';
     nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
@@ -585,6 +592,7 @@ const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'p
       el('div','height:10px',c);
       const hd=el('div','height:34px;flex:none;box-sizing:border-box;border-top:3px solid #2a2a2e;background:#111113;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 2px;overflow:hidden',c);
       exReg(fx,'hdr',hd);
+      exReg(fx,'cue',el('div','flex:none;padding:2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.15 -apple-system,sans-serif;text-align:center;display:none;overflow:hidden;max-height:26px',c));
       const bar=maBar(c,()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
       exReg(fx,'bar',bar);
       const kc2=maKeyCell(c,fx,46,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);

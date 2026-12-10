@@ -358,7 +358,7 @@ end
 local function execInfo()
     local out, sig = {}, {}
     for _, n in ipairs(EXECS) do
-        local name, col, fad, kp, kind = '', '', '', '', ''
+        local name, col, fad, kp, kind, cueTxt = '', '', '', '', '', '|'
         local ex = execHandle(n)
         if ex ~= nil then
             local obj = prop(ex, 'object')
@@ -370,10 +370,20 @@ local function execInfo()
                 local okk, k0 = pcall(function() return ex:Get('KeyPress', Enums.Roles.Display) end); kp = okk and clean(k0 or '') or ''
                 local okc, c0 = pcall(function() return obj:GetClass() end); c0 = okc and tostring(c0) or ''
                 kind = c0 == 'Group' and 'G' or (c0 == 'Sequence' and 'S' or '')
+                -- v84: uruchomiona sekwencja -> biezace cue (numer i nazwa)
+                if kind == 'S' then
+                    local okr, run = pcall(function() return obj:HasActivePlayback() end)
+                    if not okr then run = true end
+                    if run then
+                        local cur = prop(obj, 'currentcue')
+                        local cno = (cur ~= nil and type(cur) ~= 'string') and tonumber(prop(cur, 'no')) or nil
+                        if cno and cno > 0 then cueTxt = string.format('%g', cno / 1000) .. '|' .. clean(prop(cur, 'name')) end
+                    end
+                end
             end
             if name == '' then name = clean(prop(ex, 'name')) end
         end
-        out[n] = name .. '|' .. col .. '|' .. fad .. '|' .. kp .. '|' .. kind
+        out[n] = name .. '|' .. col .. '|' .. fad .. '|' .. kp .. '|' .. kind .. '|' .. cueTxt
         sig[#sig + 1] = out[n]
     end
     return out, table.concat(sig, ';')
@@ -833,7 +843,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v83): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v84): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -944,7 +954,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v83): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v84): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1894,9 +1904,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v83), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v84), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v83), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v84), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
