@@ -1334,7 +1334,7 @@ const sHandle=el('div','position:absolute;left:806px;bottom:0;width:180px;height
 sHandle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setScreen(true);});
 function setScreen(o){if(o){setDrawer(false);
     if(!sFrame&&!window.MA3_DEMO){sFrame=el('iframe','position:absolute;inset:0;width:100%;height:100%;border:0;background:#000',sBox);sFrame.src=MAREM;sFrame.allow='fullscreen';}}   // loaded on first open, then kept (session stays logged in)
-  scrDr.style.transform=o?'translateY(0)':'translateY(110%)';sHandle.style.display=o?'none':'flex';}
+  scrDr.style.transform=o?'translateY(0)':'translateY(110%)';sHandle.style.display=(o||curTab!=='Wing')?'none':'flex';}
 
 function objTap(obj,apply){
   if(S.cmd.trim())completeWith(obj);     // e.g. "Update " / "Store " waiting -> "Store Preset 2.3"
@@ -1998,7 +1998,7 @@ function showTab(t){setTimeout(()=>{try{liveReq()}catch(e){}},0);
     if((EX15&&wing)||pbk){dBody.appendChild(cs);body.style.padding='12px 30px 12px 12px';}   // +5 / Playbacks: full-size keys in the slide-out drawer
     setDrawer(false);
   }
-  setDrawer(false);
+  setDrawer(false);setScreen(false);   // "EKRAN MA" only on the Wing tab
   Object.keys(tabBtns).forEach(k=>{const on=k===t;tabBtns[k].style.background=on?'#ffc71a':'';tabBtns[k].style.color=on?'#1a1400':'';});
   if(lay)renderViews();else if(pbk)renderPB();else if(!wing)renderPool();
   redrawAll.forEach(f=>f());
