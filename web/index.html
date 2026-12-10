@@ -792,7 +792,7 @@ function poolFeedback(k,v){
 }
 const poolView=el('div','width:552px;flex:none;display:none;flex-direction:column;gap:8px',body);
 // ===== Playbacks: executor page whose name contains "playback" (plugin v80: PB = page|name#no~name~col~val;...)
-const pbView=el('div','width:'+((EX15?620:470)+(EX15?8:12)+96)+'px;flex:none;display:none;flex-direction:column;gap:8px',body);
+const pbView=el('div','flex:1;min-width:0;display:none;flex-direction:column;gap:8px',body);   // full width; the command section goes to the drawer
 body.insertBefore(pbView,poolView);
 const PB={page:null,name:'',items:[],v:{}};let pbSig='';
 function pbFeedback(v){const i=v.indexOf('#');const h=i<0?v:v.slice(0,i),q=h.split('|');
@@ -1223,7 +1223,7 @@ const dBody=el('div','flex:1;min-height:0;display:flex',drawer);
 const handle=el('div','position:absolute;right:0;top:300px;width:26px;height:160px;background:#ffc71a;color:#1a1400;border-radius:10px 0 0 10px;display:none;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 12px -apple-system,sans-serif;box-shadow:-2px 0 8px #000;z-index:4;touch-action:none',stage,'◀ KLAWIATURA');
 handle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setDrawer(true);});
 let drawerOpen=false;
-function setDrawer(o){drawerOpen=o;drawer.style.transform=o?'translateX(0)':'translateX(110%)';handle.style.display=(o||!(curTab==='Views'||(EX15&&curTab==='Wing')))?'none':'flex';}
+function setDrawer(o){drawerOpen=o;drawer.style.transform=o?'translateX(0)':'translateX(110%)';handle.style.display=(o||!(curTab==='Views'||curTab==='Playbacks'||(EX15&&curTab==='Wing')))?'none':'flex';}
 
 function objTap(obj,apply){
   if(S.cmd.trim())completeWith(obj);     // e.g. "Update " / "Store " waiting -> "Store Preset 2.3"
@@ -1884,7 +1884,7 @@ function showTab(t){setTimeout(()=>{try{liveReq()}catch(e){}},0);
     sC.appendChild(fgRow);sC.appendChild(er);dBody.appendChild(cs);body.style.padding='10px 30px 10px 10px';stage.classList.add('vmode');er.style.height='100px';
   } else {
     cs.insertBefore(er,cs.firstChild);cs.insertBefore(fgRow,er);body.appendChild(cs);body.style.padding='12px';stage.classList.remove('vmode');er.style.height='104px';
-    if(EX15&&wing){dBody.appendChild(cs);body.style.padding='12px 30px 12px 12px';}   // +5: full-size keys in the slide-out drawer
+    if((EX15&&wing)||pbk){dBody.appendChild(cs);body.style.padding='12px 30px 12px 12px';}   // +5 / Playbacks: full-size keys in the slide-out drawer
     setDrawer(false);
   }
   setDrawer(false);
