@@ -214,7 +214,7 @@ local function selectionList()
                 if selDumpN < 4 then
                     selDumpN = selDumpN + 1
                     pcall(function()
-                        local fh = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-seldump.txt]], selDumpN == 1 and 'w' or 'a')
+                        local fh = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-seldump.txt]], selDumpN == 1 and 'w' or 'a')
                         if not fh then return end
                         fh:write('idx=', tostring(idx), ' ToAddr=', tostring(a0), ' FID(Edit)=', f0, ' -> ', a, '\n')
                         for _, pn in ipairs({'FID', 'CID', 'Name', 'SubFixtureIndex', 'Index', 'No'}) do
@@ -684,7 +684,7 @@ local function layoutScan()
                         layDumpL[no] = (layDumpL[no] or 0) + 1
                         layDumpN = layDumpN + 1
                         pcall(function()
-                            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-laydump.txt]], layDumpN == 1 and 'w' or 'a')
+                            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-laydump.txt]], layDumpN == 1 and 'w' or 'a')
                             if not f then return end
                             f:write('=== Layout ', tostring(no), ' element ', tostring(prop(e, 'name')), '  obj=', tostring(obj), '  addr=', addr, '\n')
                             local okn, cnt = pcall(function() return e:PropertyCount() end)
@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v78): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v79): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v78): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v79): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -981,7 +981,7 @@ local function seqBuild()
         if seqDumped ~= seqReq then     -- jednorazowo: lista cue tej sekwencji do pliku (diagnostyka OffCue)
             seqDumped = seqReq
             pcall(function()
-                local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-seqdump.txt]], 'w')
+                local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-seqdump.txt]], 'w')
                 if f then f:write('exec ', seqReq, ' ', tostring(obj), '\n', table.concat(dump, '\n'), '\n'); f:close() end
             end)
         end
@@ -1098,7 +1098,7 @@ local function liveBuild(no)
                             if not liveDump and okp and dc then
                                 liveDump = true
                                 pcall(function()
-                                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'w')
+                                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-livedump.txt]], 'w')
                                     if not f then return end
                                     local fclose = f.close; local ok0, e0 = pcall(function()
                                     f:write('fixture ', tostring(fid), ' patch ', tostring(prop(obj, 'patch')), ' sf ', tostring(sf), ' attr ', tostring(prop(a, 'name')), '\n')
@@ -1153,7 +1153,7 @@ local function liveBuild(no)
     liveMsg = n .. ' urzadzen'
     say(string.format('LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d', no, cE, cO, cF, cU, n))
     pcall(function()
-        local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a')
+        local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-livedump.txt]], 'a')
         if not f then return end
         f:write(string.format('== LIVE layout %d: elementow %d, obiektow %d, urzadzen %d, z kanalami %d, gotowych %d\n', no, cE, cO, cF, cU, n))
         if missInfo then f:write('   ', missInfo, '\n') end
@@ -1493,7 +1493,7 @@ local function oscAuto(onpc)
                 bad[#bad + 1] = 'Interface (' .. wantIf .. ')'
                 -- zapis diagnostyki (tylko gdy da sie pisac pliki, np. onPC)
                 pcall(function()
-                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-oscdump.txt]], 'w')
+                    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-oscdump.txt]], 'w')
                     if not f then return end
                     local okb, bad2 = pcall(function() return base:ToAddr() end)
                     f:write('== OSC base ', tostring(okb and bad2 or ''), ' class ', oscClass(base), '\n')
@@ -1549,8 +1549,24 @@ local function netSend(L)
         if k ~= 'CMDLINE' and netLast[k] ~= v then   -- v46: fadery tez (konsola wysyla je w innym formacie niz /PageX/FaderY)
             netLast[k] = v
             local item = enc(k .. '=' .. v)
-            if size + #item > 700 then flush() end
-            chunk[#chunk + 1] = item; size = size + #item + 3
+            if #item <= 600 then
+                if size + #item > 700 then flush() end
+                chunk[#chunk + 1] = item; size = size + #item + 3
+            else
+                -- v79: dluga wartosc (LIVE, SELX, PFX...) - MA odrzuca za dlugi SendOSC; dzielimy na czesci "k#i/n=..." (most je sklada)
+                local parts, pos = {}, 1
+                while pos <= #v do
+                    local len = 480
+                    local piece = v:sub(pos, pos + len - 1)
+                    while #enc(piece) > 560 and len > 20 do len = math.floor(len / 2); piece = v:sub(pos, pos + len - 1) end
+                    parts[#parts + 1] = piece; pos = pos + len
+                end
+                for i, piece in ipairs(parts) do
+                    flush()
+                    chunk[1] = enc(k .. '#' .. i .. '/' .. #parts .. '=' .. piece); size = #chunk[1]
+                    flush()
+                end
+            end
         end
     end
     flush()
@@ -1606,7 +1622,7 @@ local function presetFids(h)
     if not pfxDumped then
         pfxDumped = true
         pcall(function()
-            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-presetdump.txt]], 'w')
+            local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-presetdump.txt]], 'w')
             if not f then return end
             local cnt = 0
             local function dmp(t, ind, depth)
@@ -1727,7 +1743,7 @@ local function msUpdate()
 end
 -- v69: diagnostyka - gdzie MA trzyma przypisanie faderow sekcji Master (Master / X-Fade)
 local function masterDump()
-    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-masterdump.txt]], 'w')
+    local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-masterdump.txt]], 'w')
     if not f then return end
     local function addr(h) local ok, a = pcall(function() return h:ToAddr() end); return ok and tostring(a) or '?' end
     local function props(h, ind)
@@ -1828,9 +1844,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v78), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v79), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v78), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v79), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1876,7 +1892,7 @@ local function run()
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
         liveSep = not net
-        if liveLay ~= 0 and ((liveN or 0) <= 200 or tick % 2 == 0) then   -- v68: LIVE ~10x/s (duze layouty ~5x/s), tylko gdy iPad patrzy na layout
+        if liveLay ~= 0 and (net and tick % (((liveN or 0) > 200) and 5 or 2) == 0 or (not net and ((liveN or 0) <= 200 or tick % 2 == 0))) then   -- konsola: ~5x/s, duze layouty ~2x/s   -- v68: LIVE ~10x/s (duze layouty ~5x/s), tylko gdy iPad patrzy na layout
             local okl, lv = pcall(liveCompute)
             if okl and lv then
                 local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
@@ -1889,7 +1905,7 @@ local function run()
                 LIVEL = {{'LIVE', liveLay .. '#'}, {'LIVEMSG', clean('blad: ' .. tostring(lv)):sub(1, 120)}}
                 if liveSep then liveOutWrite(LIVEL[1][2], LIVEL[2][2]) else changed = true end
                 liveLay = 0
-                pcall(function() local f = io.open([[C:\Users\szafr\OneDrive\Desktop\MA3\MA3Wing-livedump.txt]], 'a'); if f then f:write('BLAD LIVE: ', tostring(lv), '\n'); f:close() end end)
+                pcall(function() local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-livedump.txt]], 'a'); if f then f:write('BLAD LIVE: ', tostring(lv), '\n'); f:close() end end)
             end
         elseif liveLay == 0 and #LIVEL > 0 then
             LIVEL = {}

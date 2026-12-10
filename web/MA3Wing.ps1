@@ -308,6 +308,7 @@ function Save-Cache {
     } catch {}
 }
 # dane z wtyczki przez siec (konsola): OSC /ma3wing ,s "KLUCZ=WARTOSC%0AKLUCZ=WARTOSC..." (%xx = znaki specjalne)
+$netParts = @{}
 function Read-NetState([string]$payload) {
     if (-not $script:netSeen) { $script:netSeen = $true; Write-Host "<- wtyczka MA3Wing przez siec (SendOSC) dziala" -ForegroundColor Green }
     $batch = New-Object System.Text.StringBuilder; $n = 0
@@ -315,6 +316,17 @@ function Read-NetState([string]$payload) {
         $i = $l.IndexOf('='); if ($i -le 0) { continue }
         $k = $l.Substring(0, $i); $v = $l.Substring($i + 1)
         if ($k -eq 'HELLO') { continue }
+        # v79: dluga wartosc przychodzi w czesciach "KLUCZ#i/n" - skladamy
+        $pm = [regex]::Match($k, '^(.+)#(\d+)/(\d+)$')
+        if ($pm.Success) {
+            $base = $pm.Groups[1].Value; $pi = [int]$pm.Groups[2].Value; $pn = [int]$pm.Groups[3].Value
+            if ($pi -eq 1 -or -not $script:netParts.ContainsKey($base)) { $script:netParts[$base] = @{ n = $pn; p = @{} } }
+            $e = $script:netParts[$base]; $e.p[$pi] = $v
+            if ($e.p.Count -lt $e.n) { continue }
+            $sbp = New-Object System.Text.StringBuilder
+            for ($j = 1; $j -le $e.n; $j++) { [void]$sbp.Append($e.p[$j]) }
+            $script:netParts.Remove($base); $k = $base; $v = $sbp.ToString()
+        }
         if ($script:fbCache[$k] -ne $v) {
             $script:fbCache[$k] = $v; $n++
             if ($batch.Length) { [void]$batch.Append("`n") }
