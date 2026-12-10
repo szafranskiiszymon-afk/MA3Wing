@@ -122,12 +122,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=D
 window.addEventListener('pageshow',e=>{if(e.persisted)reconnectNow();});
 window.addEventListener('online',()=>reconnectNow());
 // watchdog: after the iPad sleeps the old socket can look open but be dead, and a new one can hang while Wi-Fi wakes up
-let connStart=0,stuckSince=0;
+let connStart=0,stuckSince=0,lastMsgAt=0;
 setInterval(()=>{if(window.MA3_DEMO||document.hidden)return;const now=Date.now();
   if(!ws){connect();return;}
-  if(ws.readyState===0&&now-connStart>4000){reconnectNow();return;}            // still connecting after 4 s
-  if(ws.readyState===1){try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge ignores it
-    if(ws.bufferedAmount>0){if(!stuckSince)stuckSince=now;else if(now-stuckSince>5000){stuckSince=0;reconnectNow();}}else stuckSince=0;}
+  if(ws.readyState===0&&now-connStart>8000){reconnectNow();return;}            // still connecting after 8 s
+  if(ws.readyState===1){if(now-connStart<15000)return;                          // just connected: the first big batch of data takes a while
+    try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge ignores it
+    // dead only if our data does not leave AND nothing came from the bridge for a long time
+    if(ws.bufferedAmount>0&&now-lastMsgAt>12000){if(!stuckSince)stuckSince=now;else if(now-stuckSince>8000){stuckSince=0;reconnectNow();}}else stuckSince=0;}
   else if(ws.readyState===3&&now-connStart>3000)reconnectNow();},2000);
 function connect(){
   if(window.MA3_DEMO){dotEl.style.background='#5e5ce6';hostEl.textContent='podgląd – dane z Twojego show, bez MA';return;}
@@ -145,7 +147,7 @@ function connect(){
   ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();setTimeout(()=>{try{LIVE.sent='';liveReq(true);}catch(e){}},300);};
   ws.onclose=()=>{if(gen!==wsGen)return;wsOk=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(()=>{if(gen===wsGen)connect();},1500);};
   ws.onerror=()=>{try{me.close()}catch(e){}};
-  ws.onmessage=e=>{if(gen!==wsGen)return;String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
+  ws.onmessage=e=>{if(gen!==wsGen)return;lastMsgAt=Date.now();String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
 }
 // feedback from onPC: "fb<TAB>/gma3/Page1/Fader201<TAB>65"
 let redrawPending=false;
@@ -329,7 +331,7 @@ function applyExec(n,v){
   const cueNo=q[5]||'',cueName=q[6]||'';
   if(e.cue){if(!cueNo)e.cue.style.display='none';else{e.cue.style.display='block';   // running sequence: current cue under the header
     e.cue.innerHTML='<span style="font-family:ui-monospace,Menlo,monospace">▸ '+esc(cueNo)+'</span>'+(cueName?' '+esc(cueName):'');fitText(e.cue,22,9,7);}}
-  if(e.kc)e.kc.setCue(cueNo);
+  if(e.kc)e.kc.setCue(cueNo,cueName);
 }
 
 // command line keypad logic
@@ -542,7 +544,11 @@ function maBar(par,get,set){   // tall bar fader: grey fill from the bottom, val
   bar.draw();return bar;}
 // shrink a label until whole words fit in its box (2 lines); break words only as a last resort
 function fitText(e,maxH,from,min){if(!e)return;requestAnimationFrame(()=>{e.style.wordBreak='normal';e.style.overflowWrap='normal';let f=from;e.style.fontSize=f+'px';
-  while(f>min&&(e.scrollHeight>maxH+1||e.scrollWidth>e.clientWidth+1)){f-=0.5;e.style.fontSize=f+'px';}
+  const tooWide=()=>{if(e.scrollWidth>e.clientWidth+1)return true;if(getComputedStyle(e).whiteSpace!=='nowrap')return false;   // one-line labels: measure the text itself
+    const cs=getComputedStyle(e),m=document.createElement('span');m.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:'+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+    m.innerHTML=e.innerHTML;document.body.appendChild(m);const w=m.offsetWidth;m.remove();
+    return w>e.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-1.5;};
+  while(f>min&&(e.scrollHeight>maxH+1||tooWide())){f-=0.5;e.style.fontSize=f+'px';}
   if(e.scrollWidth>e.clientWidth+1)e.style.wordBreak='break-word';});}
 function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, own border and shadow, colour line on top
   const c=el('div','height:'+h+'px;flex:none;box-sizing:border-box;position:relative;margin-top:4px;border-radius:6px;overflow:hidden;touch-action:none;cursor:pointer;transition:transform .14s cubic-bezier(.2,.8,.3,1.2),box-shadow .14s ease-out,background .14s ease-out',par);
@@ -556,10 +562,14 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'2px solid '+(c.lc||'#5a5d66'):'1px solid #1e1e22';   // whole outline in the executor colour
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
-  const cueB=el('div','position:absolute;left:3px;top:3px;padding:0 3px;border-radius:3px;background:#1d6b2c;color:#fff;font:600 8px/11px ui-monospace,Menlo,monospace;display:none;z-index:1',c);
-  c.setCue=no=>{cueB.style.display=no?'block':'none';cueB.textContent=no?'▸ '+no:'';numEl.style.display=no?'none':'block';};   // running: cue number instead of the exec number
+  const cueB=el('div','position:absolute;left:0;right:0;top:3px;padding:1px 2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;display:none;z-index:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis',c);
+  // running sequence: green strip on top with cue number + name (instead of the exec number and the icon)
+  c.setCue=(no,name)=>{c.cueSt=[no,name];numEl.style.display=no?'none':'block';
+    const ic=body.firstChild;if(ic)ic.style.visibility=no?'hidden':'';
+    if(!no){cueB.style.display='none';return;}
+    cueB.style.display='block';cueB.innerHTML='<span style="font-family:ui-monospace,Menlo,monospace">▸'+esc(no)+'</span>'+(name?' '+esc(name):'');fitText(cueB,12,9,6.5);};
   c.set=(has,label,fn,lc)=>{c.has=has;c.lc=lc;look(has);line.style.background=has?lc:'transparent';
-    body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';
+    body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';if(c.cueSt)c.setCue(c.cueSt[0],c.cueSt[1]);
     nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
     if(has)requestAnimationFrame(()=>{nameBar.style.wordBreak='normal';let f=9.5;   // shrink until whole words fit in 2 lines; break words only as a last resort
       while(f>7&&(nameBar.scrollHeight>25||nameBar.scrollWidth>nameBar.clientWidth+1)){f-=0.5;nameBar.style.fontSize=f+'px';}
