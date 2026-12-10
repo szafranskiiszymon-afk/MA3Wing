@@ -520,12 +520,15 @@ const MA_ICON={Temp:'◆',Toggle:'▲',SelectFixtures:'◠','Go+':SVGI('<path d=
   Flash:SVGI('<path d="M7 0L2 7h3l-1 5 5-7H6z"/>'),Swap:'⇅',Black:'■',Solo:'S',Top:SVGI('<path d="M2 2h1.5v8H2zM11 2v8L4 6z"/>'),
   Pause:SVGI('<path d="M2.5 2h2.5v8H2.5zM7 2h2.5v8H7z"/>'),On:'●',Off:'○',Select:'◠',Learn:SVGI('<circle cx="6" cy="6" r="4.5" fill="none" stroke="#d1d1d6" stroke-width="1.4"/><path d="M5.4 3h1.2v3.4l2 1.2-.6 1L5.4 7z"/>'),Goto:'⤳',Kill:'✕',Rate1:'1'};
 function maLine(col,kind,has){return has?(col||(kind==='G'?'#2f6fe0':'#ffc71a')):'#2a2a2e';}
+function fillCol(col,v){if(!col)return 'linear-gradient(#7a7b80,#4e4f55)';const k=0.22+0.78*Math.max(0,Math.min(100,v))/100;
+  return 'linear-gradient('+shade(col,k)+','+shade(col,k*0.7)+')';}
 function maBar(par,get,set){   // tall bar fader: grey fill from the bottom, value on its top edge; relative drag
   const bar=el('div','flex:1;min-height:80px;position:relative;background:#050506;border:1px solid #1c1c20;overflow:hidden;touch-action:none',par);
   const fill=el('div','position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#7a7b80,#4e4f55)',bar);
   const lab=el('div','position:absolute;left:0;right:0;text-align:center;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#2c2d32;height:15px;line-height:15px',bar);
-  bar.setCol=col=>{fill.style.background=col?'linear-gradient('+shade(col,0.6)+','+shade(col,0.3)+')':'linear-gradient(#7a7b80,#4e4f55)';};   // fill in the executor colour
-  bar.draw=()=>{const v=get()||0;fill.style.height=v+'%';fill.style.display=v>0?'block':'none';lab.textContent=v+'%';lab.style.bottom=v>=97?'calc(100% - 15px)':v+'%';};
+  // fill in the executor colour, brighter the higher the fader (20% dark … 100% full colour)
+  bar.setCol=col=>{bar.col=col;bar.draw&&bar.draw();};
+  bar.draw=()=>{const v=get()||0;fill.style.height=v+'%';fill.style.background=fillCol(bar.col,v);fill.style.display=v>0?'block':'none';lab.textContent=v+'%';lab.style.bottom=v>=97?'calc(100% - 15px)':v+'%';};
   let st=null;
   bar.addEventListener('pointerdown',e=>{e.preventDefault();bar.setPointerCapture(e.pointerId);touching++;st={y:e.clientY,v:get()||0,h:bar.clientHeight};bar.style.borderColor='#ffc71a';});
   bar.addEventListener('pointermove',e=>{if(!st)return;const nv=Math.max(0,Math.min(100,Math.round(st.v+(st.y-e.clientY)/st.h*100)));if(nv===(get()||0))return;set(nv);bar.draw();});
@@ -890,9 +893,9 @@ function renderPB(){pbSig=PB.page+'|'+PB.items.map(it=>it.no+it.name+it.col+it.f
         if(f.fad)el('div','font:500 9px/1.1 -apple-system,sans-serif;color:#c7c7cc',hd,'['+esc(f.fad)+']');}
       // bar fader
       const bar=el('div','flex:1;min-height:80px;position:relative;background:'+(f?'#050506':'#0a0a0b')+';border:1px solid #1c1c20;overflow:hidden;touch-action:none',col);
-      const fc=f?lineCol(f):'';const fill=el('div','position:absolute;left:0;right:0;bottom:0;background:'+(fc?'linear-gradient('+shade(fc,0.6)+','+shade(fc,0.3)+')':'linear-gradient(#7a7b80,#4e4f55)'),bar);
+      const fc=f?lineCol(f):'';const fill=el('div','position:absolute;left:0;right:0;bottom:0',bar);
       const lab=el('div','position:absolute;left:0;right:0;text-align:center;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#2c2d32;height:15px;line-height:15px',bar);
-      const draw=()=>{const v=f?(PB.v[n]||0):0;fill.style.height=v+'%';fill.style.display=f&&v>0?'block':'none';
+      const draw=()=>{const v=f?(PB.v[n]||0):0;fill.style.height=v+'%';fill.style.background=fillCol(fc,v);fill.style.display=f&&v>0?'block':'none';
         lab.textContent=f?v+'%':'0.0%';lab.style.bottom=f?'calc('+v+'% - 0px)':'0';lab.style.color=f?'#fff':'#555';lab.style.background=f?'#2c2d32':'transparent';
         if(f&&v>=97)lab.style.bottom='calc(100% - 15px)';};
       draw();pbDraw.push(draw);
