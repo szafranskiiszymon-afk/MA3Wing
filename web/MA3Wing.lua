@@ -397,6 +397,8 @@ local function viaDataPool(kind, t)
     local okd, dp = pcall(DataPool)
     if not okd or dp == nil then return {} end
     if kind == 'GRP' then return children(prop(dp, 'groups')) end
+    if kind == 'SEQ' then return children(prop(dp, 'sequences')) end
+    if kind ~= 'PRE' then return {} end
     local pp = prop(dp, 'presetpools')
     for _, pool in ipairs(children(pp)) do
         if tonumber(prop(pool, 'no')) == t then return children(pool) end
@@ -406,6 +408,7 @@ local function viaDataPool(kind, t)
     return {}
 end
 local poolCounts = {}
+local seqHandles = {}   -- v85: pula sekwencji (panel "Ekran MA" na iPadzie)
 -- ===== presety Gobo: typ urzadzenia + obrazek slotu z zawartosci presetu (GetPresetData) =====
 local fidToSf = nil
 local function sfOfFid(fid)
@@ -545,6 +548,7 @@ local function poolScan()
                 local no = tonumber(prop(h, 'no'))
                 if no then
                     nums[#nums + 1] = no
+                    if prefix == 'SEQ' then seqHandles[#seqHandles + 1] = {no, h} end
                     out[prefix .. no] = clean(prop(h, 'name')) .. '|' .. appearanceColor(h)
                     keys[#keys + 1] = prefix .. no
                     if prefix == 'PRE4.' then
@@ -579,6 +583,9 @@ local function poolScan()
         keys[#keys + 1] = prefix .. 'LIST'
     end
     scan('GRP', 'Group 1 Thru ' .. POOL_MAX, 'GRP')
+    seqHandles = {}
+    scan('SEQ', 'Sequence 1 Thru ' .. POOL_MAX, 'SEQ')   -- v85
+    scan('VIEW', 'View 1 Thru 100', 'VIEW')               -- v85: nazwy widokow (przyciski z prawej w panelu)
     for _, t in ipairs(PRESET_POOLS) do scan('PRE' .. t .. '.', 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX, 'PRE', t) end
     if not presetInfoReported then
         presetInfoReported = true
@@ -1322,6 +1329,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(MSL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
+    for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
@@ -1748,6 +1756,25 @@ local function pbUpdate()
     if (PBL[1] and PBL[1][2]) ~= v then PBL = {{'PB', v}}; return true end
     return false
 end
+-- v85: ktore sekwencje graja (+ biezace cue) i ktora jest zaznaczona -> SQRUN = "nr:cue;..." , SQSEL = nr
+SQL = {}
+local function sqUpdate()
+    local run = {}
+    for _, e in ipairs(seqHandles) do
+        local okr, r = pcall(function() return e[2]:HasActivePlayback() end)
+        if okr and r then
+            local cur = prop(e[2], 'currentcue')
+            local cno = (cur ~= nil and type(cur) ~= 'string') and tonumber(prop(cur, 'no')) or nil
+            run[#run + 1] = e[1] .. ':' .. ((cno and cno > 0) and string.format('%g', cno / 1000) or '')
+        end
+    end
+    local sel = ''
+    local oks, sq = pcall(SelectedSequence)
+    if oks and sq ~= nil and type(sq) ~= 'string' then sel = tostring(tonumber(prop(sq, 'no')) or '') end
+    local a, b = table.concat(run, ';'), sel
+    if (SQL[1] and SQL[1][2]) ~= a or (SQL[2] and SQL[2][2]) ~= b then SQL = {{'SQRUN', a}, {'SQSEL', b}}; return true end
+    return false
+end
 -- v71: fadery sekcji Master = specjalne egzekutory profilu (SpecialExecutorPages -> strona 1);
 -- dwa pierwsze z ustawionym FADER to "Master" i "X-Fade" konsoli. Wysylamy: MSF1/MSF2 = nazwa|adres|wartosc
 MSL = {}
@@ -1904,9 +1931,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v84), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v85), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v84), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v85), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -1973,6 +2000,7 @@ local function run()
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
         if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
+        if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
