@@ -562,12 +562,12 @@ function maKeyCell(par,no,h,dn,up){   // a real-looking key: raised, rounded, ow
   const look=has=>{c.style.background=has?'linear-gradient(#3a3c43,#23252a)':'#121214';c.style.border=has?'2px solid '+(c.lc||'#5a5d66'):'1px solid #1e1e22';   // whole outline in the executor colour
     c.style.boxShadow=has?'0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.10)':'none';};
   look(false);
-  const cueB=el('div','position:absolute;left:0;right:0;top:3px;padding:1px 2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;display:none;z-index:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis',c);
+  const cueB=el('div','position:absolute;left:0;right:0;top:3px;padding:1px 2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.1 -apple-system,sans-serif;text-align:center;display:none;z-index:1;overflow:hidden;line-height:1.1',c);
   // running sequence: green strip on top with cue number + name (instead of the exec number and the icon)
   c.setCue=(no,name)=>{c.cueSt=[no,name];numEl.style.display=no?'none':'block';
     const ic=body.firstChild;if(ic)ic.style.visibility=no?'hidden':'';
     if(!no){cueB.style.display='none';return;}
-    cueB.style.display='block';cueB.innerHTML='<span style="font-family:ui-monospace,Menlo,monospace">▸'+esc(no)+'</span>'+(name?' '+esc(name):'');fitText(cueB,12,9,6.5);};
+    cueB.style.display='block';cueB.innerHTML='<span style="font-family:ui-monospace,Menlo,monospace">▸'+esc(no)+'</span>'+(name?' '+esc(name):'');fitText(cueB,21,9,6);};   // whole cue name: up to 2 lines, smaller font if needed
   c.set=(has,label,fn,lc)=>{c.has=has;c.lc=lc;look(has);line.style.background=has?lc:'transparent';
     body.innerHTML=has?'<span style="font-size:13px;line-height:1;color:#c7c7cc">'+(MA_ICON[fn]||'◆')+'</span>':'';if(c.cueSt)c.setCue(c.cueSt[0],c.cueSt[1]);
     nameBar.style.display=has?'block':'none';nameBar.textContent=label||fn||'';nameBar.style.fontSize='9.5px';
@@ -593,7 +593,7 @@ const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'p
   block.forEach(i=>{
     const c=el('div','flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px',b);
     const fx=200+i;
-    const topKey=n=>{if(WSTYLE==='ma'){const kc=maKeyCell(c,n,44,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);}
+    const topKey=n=>{if(WSTYLE==='ma'){const kc=maKeyCell(c,n,50,()=>keyMsg(n,1),()=>keyMsg(n,0));kc.style.marginTop='2px';exReg(n,'kc',kc);}
       else exReg(n,'key',key(c,String(n),'height:40px',()=>keyMsg(n,1),()=>keyMsg(n,0),'≡'),'≡');};
     const k4=exReg(400+i,'knob',knob(c,400+i));topKey(400+i);
     el('div','height:8px',c);
@@ -605,8 +605,8 @@ const ex=el('div',(EX15?'flex:1;min-width:0':'width:'+(WSTYLE==='ma'?496:470)+'p
       exReg(fx,'cue',el('div','flex:none;padding:2px;box-sizing:border-box;background:#1d6b2c;color:#fff;font:600 9px/1.15 -apple-system,sans-serif;text-align:center;display:none;overflow:hidden;max-height:26px',c));
       const bar=maBar(c,()=>S.f[fx]||0,v=>{const pv=S.f[fx]||0;S.f[fx]=v;fadeTo('/Page'+xPage(fx)+'/Fader'+fx,v,pv);});
       exReg(fx,'bar',bar);
-      const kc2=maKeyCell(c,fx,46,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
-      const kc1=maKeyCell(c,100+i,46,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
+      const kc2=maKeyCell(c,fx,54,()=>keyMsg(fx,1),()=>keyMsg(fx,0));exReg(fx,'kc',kc2);
+      const kc1=maKeyCell(c,100+i,54,()=>keyMsg(100+i,1),()=>keyMsg(100+i,0));exReg(100+i,'kc',kc1);
       redrawAll.push(()=>{bar.draw();k4.draw();k3.draw();});
       return;}
     el('div','height:18px',c);
@@ -932,8 +932,8 @@ function renderPB(){pbSig=PB.page+'|'+PB.items.map(it=>it.no+it.name+it.col+it.f
           const pv=PB.v[n]||0;PB.v[n]=nv;draw();fadeTo('/Page'+PB.page+'/Fader'+n,nv,pv);});
         const end=()=>{if(!st)return;st=null;touching=Math.max(0,touching-1);bar.style.borderColor='#1c1c20';};
         bar.addEventListener('pointerup',end);bar.addEventListener('pointercancel',end);}
-      keyCell(col,f,n,40);
-      keyCell(col,by[100+c],100+c,40);
+      keyCell(col,f,n,54);
+      keyCell(col,by[100+c],100+c,54);
     }});
 }
 body.insertBefore(poolView,ex);
