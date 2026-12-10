@@ -1978,6 +1978,13 @@ function fit(){
 }
 window.addEventListener('resize',fit);window.addEventListener('orientationchange',()=>setTimeout(fit,200));
 document.addEventListener('gesturestart',e=>e.preventDefault());
+// fast taps: iOS treats two quick taps as "double-tap to zoom" -> block it, and undo any zoom that slipped through
+document.documentElement.style.touchAction='manipulation';document.body.style.touchAction='manipulation';
+let lastTouchEnd=0;
+document.addEventListener('touchend',e=>{const now=Date.now();if(now-lastTouchEnd<350&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))e.preventDefault();lastTouchEnd=now;},{passive:false});
+document.addEventListener('dblclick',e=>{if(!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))e.preventDefault();},{passive:false});
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(visualViewport.scale>1.01){const m=document.querySelector('meta[name=viewport]');
+  if(m){const c=m.content;m.content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';setTimeout(()=>{m.content=c;},50);}}});
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 window.__fb=feedback;   // test hook
 fit();
