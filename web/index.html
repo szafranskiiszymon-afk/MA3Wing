@@ -491,7 +491,7 @@ key(top,'▶','width:40px;height:34px;flex:none',()=>goPage(S.page+1));
 const tabBar=el('div','display:flex;gap:4px;flex:none',top);
 let theme='ma';try{theme=localStorage.getItem('ma3wing.theme')||'ma';}catch(e){}
 let EX15=false;try{EX15=localStorage.getItem('ma3wing.ex15')==='1';}catch(e){}
-let WSTYLE='classic';try{WSTYLE=localStorage.getItem('ma3wing.wstyle')||(window.MA3_DEMO?'ma':'classic');}catch(e){}
+let WSTYLE='classic';try{WSTYLE=localStorage.getItem('ma3wing.wstyle')||'ma';}catch(e){}
 function isMA(){return theme==='ma';}
 function applyTheme(){stage.classList.toggle('ma',isMA());}
 applyTheme();
