@@ -1313,7 +1313,28 @@ const dBody=el('div','flex:1;min-height:0;display:flex',drawer);
 const handle=el('div','position:absolute;right:0;top:300px;width:26px;height:160px;background:#ffc71a;color:#1a1400;border-radius:10px 0 0 10px;display:none;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 12px -apple-system,sans-serif;box-shadow:-2px 0 8px #000;z-index:4;touch-action:none',stage,'◀ KLAWIATURA');
 handle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setDrawer(true);});
 let drawerOpen=false;
-function setDrawer(o){drawerOpen=o;drawer.style.transform=o?'translateX(0)':'translateX(110%)';handle.style.display=(o||!(curTab==='Views'||curTab==='Playbacks'||(EX15&&curTab==='Wing')))?'none':'flex';}
+function setDrawer(o){drawerOpen=o;if(o&&typeof setScreen==='function')setScreen(false);drawer.style.transform=o?'translateX(0)':'translateX(110%)';handle.style.display=(o||!(curTab==='Views'||curTab==='Playbacks'||(EX15&&curTab==='Wing')))?'none':'flex';}
+
+// slide-out MA screen: grandMA3 Web Remote (console IP :8080) in a frame, like the screen under the encoders
+let MAREM='http://192.168.200.2:8080';try{MAREM=localStorage.getItem('ma3wing.remote')||MAREM;}catch(e){}
+const scrDr=el('div','position:absolute;right:0;top:56px;bottom:8px;width:1000px;background:#1a1a1d;border-radius:14px 0 0 14px;box-shadow:-8px 0 24px #000;padding:10px 64px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;z-index:6;transform:translateX(110%);transition:transform .22s ease',stage);scrDr.classList.add('mabody');
+const sHead=el('div','display:flex;align-items:center;gap:8px;height:30px;flex:none',scrDr);
+el('div',LBL,sHead,'Ekran MA');
+const sAddr=el('div','font:12px ui-monospace,Menlo,monospace;color:#8e8e93;flex:1;min-width:0;overflow:hidden;white-space:nowrap',sHead,MAREM);
+key(sHead,'Odśwież','height:28px;width:80px;flex:none;font-size:12px',()=>{if(sFrame)sFrame.src=MAREM;});
+key(sHead,'Adres','height:28px;width:70px;flex:none;font-size:12px',()=>{const v=prompt('Adres Web Remote MA (IP konsoli :8080)',MAREM);if(!v)return;
+  MAREM=/^https?:\/\//.test(v)?v.trim():'http://'+v.trim();try{localStorage.setItem('ma3wing.remote',MAREM)}catch(e){}sAddr.textContent=MAREM;if(sFrame)sFrame.src=MAREM;});
+const sBox=el('div','flex:1;min-height:0;background:#000;border:1px solid #2b2e34;border-radius:6px;overflow:hidden;position:relative',scrDr);
+const sInfo=el('div','position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#8e8e93;font:13px -apple-system,sans-serif;text-align:center;padding:20px',sBox,
+  '<div style="font-size:15px;color:#c7c7cc">Ładuję Web Remote z MA…</div><div>Jeśli nic się nie pojawia: w MA włącz Menu → Network → Web Remote (On)<br>i sprawdź adres przyciskiem „Adres”.</div>');
+let sFrame=null;
+{const zb=el('div','position:absolute;right:12px;top:226px;width:40px;height:190px;background:#ffc71a;color:#1a1400;border-radius:10px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 13px -apple-system,sans-serif;letter-spacing:.5px;box-shadow:-2px 0 8px #000;z-index:2;touch-action:none;cursor:pointer',scrDr,'ZAMKNIJ ▶');
+  zb.addEventListener('pointerdown',e=>{e.preventDefault();vib();setScreen(false);});}
+const sHandle=el('div','position:absolute;right:0;top:470px;width:26px;height:140px;background:#5ac8fa;color:#00202e;border-radius:10px 0 0 10px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font:700 12px -apple-system,sans-serif;box-shadow:-2px 0 8px #000;z-index:4;touch-action:none;cursor:pointer',stage,'◀ EKRAN MA');
+sHandle.addEventListener('pointerdown',e=>{e.preventDefault();vib();setScreen(true);});
+function setScreen(o){if(o){setDrawer(false);
+    if(!sFrame&&!window.MA3_DEMO){sFrame=el('iframe','position:absolute;inset:0;width:100%;height:100%;border:0;background:#000',sBox);sFrame.src=MAREM;sFrame.allow='fullscreen';}}   // loaded on first open, then kept (session stays logged in)
+  scrDr.style.transform=o?'translateX(0)':'translateX(110%)';sHandle.style.display=o?'none':'flex';}
 
 function objTap(obj,apply){
   if(S.cmd.trim())completeWith(obj);     // e.g. "Update " / "Store " waiting -> "Store Preset 2.3"
@@ -1973,7 +1994,7 @@ function showTab(t){setTimeout(()=>{try{liveReq()}catch(e){}},0);
   if(lay){                      // encoders to the bottom strip, command section into the drawer
     sC.appendChild(fgRow);sC.appendChild(er);dBody.appendChild(cs);body.style.padding='10px 30px 10px 10px';stage.classList.add('vmode');er.style.height='100px';
   } else {
-    cs.insertBefore(er,cs.firstChild);cs.insertBefore(fgRow,er);body.appendChild(cs);body.style.padding='12px';stage.classList.remove('vmode');er.style.height='104px';
+    cs.insertBefore(er,cs.firstChild);cs.insertBefore(fgRow,er);body.appendChild(cs);body.style.padding='12px 30px 12px 12px';stage.classList.remove('vmode');er.style.height='104px';
     if((EX15&&wing)||pbk){dBody.appendChild(cs);body.style.padding='12px 30px 12px 12px';}   // +5 / Playbacks: full-size keys in the slide-out drawer
     setDrawer(false);
   }
