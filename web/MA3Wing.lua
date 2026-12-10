@@ -828,7 +828,7 @@ local function escTick()
         pcall(Keyboard, 1, 'press', k); pcall(Keyboard, 1, 'release', k)
     end
 end
--- ===== enkodery z iPada (v80): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
+-- ===== enkodery z iPada (v81): zmiana wartosci w AKTYWNEJ funkcji kanalu, jak enkoder w MA =====
 -- iPad przysyla sumy na atrybut: "sesja|Atrybut=suma;Atrybut=suma" (plik MA3Wing-enc.txt albo zmienna MA3W_ENC)
 local encLast, encSid = nil, nil
 local function encApply(attr, delta)
@@ -939,7 +939,7 @@ local function fnTick()
     local f = io.open((dir or 'C:\\Windows\\Temp') .. '\\MA3Wing-encfn.txt', 'r')
     if f then local t = f:read('*a') or ''; f:close(); fnFeed(t) end
 end
--- ===== okno egzekutora z iPada (v80): Edit + egzekutor -> funkcje przyciskow i cue lista =====
+-- ===== okno egzekutora z iPada (v81): Edit + egzekutor -> funkcje przyciskow i cue lista =====
 -- iPad prosi: "seq|<nr egzekutora>" (plik MA3Wing-seq.txt albo zmienna MA3W_SEQ); 0 = zamkniete okno
 local seqReq, SEQL, seqSig, seqNow, seqDumped = 0, {}, '', false, nil
 local function fmtT(v)
@@ -1692,6 +1692,8 @@ end
 -- v80: zakladka "Playbacks" w apce = strona egzekutorow z "playback" w nazwie
 -- PB = "nrStrony|nazwa#nr~nazwa~kolor~wartosc;..." (wszystkie egzekutory z przypisanym obiektem)
 PBL = {}
+-- strona i kolumny zakladki Playbacks: Page 1, Wing 6 = kolumny 76-90 (egzekutory 176-190, 276-290, 376-390, 476-490)
+local PB_PAGE, PB_COL_FROM, PB_COL_TO, PB_NAME = 1, 76, 90, 'Wing 6'
 local pbPage, pbNo, pbName, pbFind, pbEx = nil, nil, '', 0, {}
 local function pbUpdate()
     pbFind = pbFind - 1
@@ -1701,8 +1703,7 @@ local function pbUpdate()
         local ok, pages = pcall(ObjectList, 'Page 1 Thru 200')
         if ok and type(pages) == 'table' then
             for _, pg in ipairs(pages) do
-                local nm = tostring(prop(pg, 'name') or '')
-                if nm:lower():find('playback') then pbPage = pg; pbNo = tonumber(prop(pg, 'no')); pbName = nm; break end
+                if tonumber(prop(pg, 'no')) == PB_PAGE then pbPage = pg; pbNo = PB_PAGE; pbName = PB_NAME; break end
             end
         end
         pbEx = {}   -- egzekutory z obiektem (lista odswiezana co ~5 s, wartosci co 0.3 s)
@@ -1710,7 +1711,8 @@ local function pbUpdate()
             for _, ex in ipairs(children(pbPage)) do
                 local no = tonumber(prop(ex, 'no'))
                 local obj = prop(ex, 'object')
-                if no and obj ~= nil and type(obj) ~= 'string' then pbEx[#pbEx + 1] = {no, ex, clean(prop(obj, 'name')), appearanceColor(obj)} end
+                local col = no and no % 100 or 0
+                if no and col >= PB_COL_FROM and col <= PB_COL_TO and obj ~= nil and type(obj) ~= 'string' then pbEx[#pbEx + 1] = {no, ex, clean(prop(obj, 'name')), appearanceColor(obj)} end
             end
         end
     end
@@ -1882,9 +1884,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v80), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v81), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v80), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v81), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 

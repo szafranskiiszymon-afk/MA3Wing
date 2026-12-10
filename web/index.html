@@ -791,9 +791,9 @@ let pbDraw=[];
 function renderPB(){pbSig=PB.page+'|'+PB.items.map(it=>it.no+it.name+it.col).join(',');pbView.innerHTML='';pbDraw=[];
   const head=el('div','display:flex;align-items:center;gap:8px;height:30px;flex:none',pbView);
   el('div','font:600 14px -apple-system,sans-serif;color:#fff;flex:1',head,PB.page?esc('Page '+PB.page+(PB.name?' – '+PB.name:'')):'Playbacks');
-  if(!PB.page){el('div','color:#8e8e93;font-size:13px;line-height:1.5;padding:12px',pbView,'Nie znalazłem w MA strony egzekutorów z „Playback” w nazwie.<br>Nazwij tak stronę w MA (np. Page 5 „Playbacks”) – apka pokaże ją tutaj sama.');return;}
+  if(!PB.page){el('div','color:#8e8e93;font-size:13px;line-height:1.5;padding:12px',pbView,'Brak danych z MA (Page 1, Wing 6) – sprawdź, czy działa wtyczka v81.');return;}
   const fad=PB.items.filter(it=>it.no>=200&&it.no<300),btn=PB.items.filter(it=>!(it.no>=200&&it.no<300));
-  if(!PB.items.length){el('div','color:#8e8e93;font-size:13px;padding:12px',pbView,'Na tej stronie nie ma przypisanych egzekutorów.');return;}
+  if(!PB.items.length){el('div','color:#8e8e93;font-size:13px;padding:12px',pbView,'W Wing 6 (egzekutory x76–x90) nie ma przypisanych egzekutorów.');return;}
   const row=el('div','flex:1;min-height:0;display:flex;gap:6px',pbView);
   fad.forEach(it=>{const c=el('div','flex:0 1 '+(fad.length>8?'auto':'64px')+';min-width:0;width:'+(fad.length>8?'auto':'64px')+';display:flex;flex-direction:column;gap:5px',row);if(fad.length>8)c.style.flex='1 1 0';
     let val;const n=it.no;
