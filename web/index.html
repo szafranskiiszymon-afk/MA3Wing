@@ -512,7 +512,11 @@ const U=35,GP=4;
 
 // ===== executor section (8/7: knobs + keys 401/301, 6: faders 201, 5: keys 201/101)
 // ---- MA3-style executor parts (Playbacks window look), used by the Wing when WSTYLE==='ma'
-const MA_ICON={Temp:'◆',Toggle:'▲',SelectFixtures:'◠','Go+':'▶','Go-':'◀',Flash:'⚡',Swap:'⇅',Black:'■',Solo:'S',Top:'⏮',Pause:'❚❚',On:'●',Off:'○',Select:'◠',Learn:'⏱',Goto:'⤳',Kill:'✕',Rate1:'1'};
+// icons as small SVGs / plain text (iOS turns ▶ ⚡ ⏮ into blue emoji boxes)
+const SVGI=d=>'<svg width="13" height="13" viewBox="0 0 12 12" style="display:block;fill:#d1d1d6">'+d+'</svg>';
+const MA_ICON={Temp:'◆',Toggle:'▲',SelectFixtures:'◠','Go+':SVGI('<path d="M2 1.5v9l8-4.5z"/>'),'Go-':SVGI('<path d="M10 1.5v9L2 6z"/>'),
+  Flash:SVGI('<path d="M7 0L2 7h3l-1 5 5-7H6z"/>'),Swap:'⇅',Black:'■',Solo:'S',Top:SVGI('<path d="M2 2h1.5v8H2zM11 2v8L4 6z"/>'),
+  Pause:SVGI('<path d="M2.5 2h2.5v8H2.5zM7 2h2.5v8H7z"/>'),On:'●',Off:'○',Select:'◠',Learn:SVGI('<circle cx="6" cy="6" r="4.5" fill="none" stroke="#d1d1d6" stroke-width="1.4"/><path d="M5.4 3h1.2v3.4l2 1.2-.6 1L5.4 7z"/>'),Goto:'⤳',Kill:'✕',Rate1:'1'};
 function maLine(col,kind,has){return has?(col||(kind==='G'?'#2f6fe0':'#ffc71a')):'#2a2a2e';}
 function maBar(par,get,set){   // tall bar fader: grey fill from the bottom, value on its top edge; relative drag
   const bar=el('div','flex:1;min-height:80px;position:relative;background:#050506;border:1px solid #1c1c20;overflow:hidden;touch-action:none',par);
