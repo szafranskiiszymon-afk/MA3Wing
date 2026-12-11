@@ -1091,6 +1091,18 @@ function fxIcon(name,size){
   if(!g)return '';
   return '<svg viewBox="0 0 50 50" style="width:'+size+'px;height:'+size+'px;background:#111;border-radius:8px">'+g+'</svg>';
 }
+// A gobo preset tapped on the iPad: "At Preset 3.x" sent from the iPad did not change the gobo while the prism is on
+// (Quantum) - choosing the same slot as a channel set does. So for a simple wheel preset of the selected fixture type
+// we send the slot by channel set (same as the wheel picker); otherwise the preset as before.
+function goboTap(n){const obj='Preset 3.'+n,apply='At Preset 3.'+n;
+  if(S.cmd.trim()){objTap(obj,apply);return;}
+  const inf=PINF[n]||[],attr=inf[2]||'',setName=(inf[4]||'').trim().toLowerCase(),img=(inf[3]||'').toLowerCase();
+  const types=GT.types.filter(Boolean).map(t=>t.name);
+  const a=attr&&(!inf[0]||!types.length||types.indexOf(inf[0])>=0)?maAttrs.find(x=>x&&x.name===attr):null;
+  if(a&&!goboIsRot(n)){const si=(a.sets||[]).findIndex(x=>{const q=x.split('~');if(q.length<3||q[2]==='')return false;
+      return (setName&&q[1].trim().toLowerCase()===setName)||(img&&(q[3]||'').toLowerCase()===img);});
+    if(si>=0){cmdSend('Attribute "'+attr+'" At ChannelSet '+(si+1));return;}}
+  cmdSend(apply);}
 // picture + label of a gobo preset (also used by the Views tab)
 function goboIconFor(n,sz){const P=POOLS['PRE3.'];const it=P.items[n]||{},inf=PINF[n]||[],img=inf[3]||'',setName=inf[4]||'';
   const generic=!it.name||/^Preset \d+$/i.test(it.name);
@@ -1168,7 +1180,7 @@ function renderGobo(){
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:3px">'+icon+
       '<span style="font-size:10px;line-height:1.1;max-height:2.2em;overflow:hidden;text-align:center;white-space:normal;word-break:break-word;max-width:100%;padding:0 3px;box-sizing:border-box">'+esc(label.replace(/\s+select$/i,''))+'</span></div>',
       'height:auto;min-height:0;position:relative;padding-top:10px'+(it.col?';background:'+shade(it.col,0.42)+';box-shadow:inset 0 3px 0 '+it.col:''),
-      ()=>objTap('Preset 3.'+n,'At Preset 3.'+n));
+      ()=>goboTap(n));
     b.title=(inf[0]||'')+' '+(inf[2]||'');
   });
 }
@@ -1586,7 +1598,7 @@ function renderPanel(){
   pGrid.innerHTML='';
   if(!pl.length)el('div','grid-column:span 3;color:#8e8e93;font-size:12px;padding:8px',pGrid,'Brak presetów – stuknij „Edytuj”.');
   pl.slice(vPrePage*P_PER,(vPrePage+1)*P_PER).forEach(n=>{const it=P.items[n],id=vPresetType+'.'+n;
-    const b=tapKey(pGrid,'','height:auto;white-space:normal;line-height:1.2;font-size:12px',()=>{vLastP=id;renderPanel();objTap('Preset '+id,'At Preset '+id);});b.classList.add('pc');
+    const b=tapKey(pGrid,'','height:auto;white-space:normal;line-height:1.2;font-size:12px',()=>{vLastP=id;renderPanel();if(vPresetType===3)goboTap(n);else objTap('Preset '+id,'At Preset '+id);});b.classList.add('pc');
     b._swipe=()=>({obj:'Preset '+id,exists:!!it,name:it&&it.name,label:it&&it.name?it.name+' (Preset '+id+')':'Preset '+id});
     styleObj(b,it&&it.col?it:null,it?it.name:'Preset '+id,id,vLastP===id);
     if(vPresetType===4)colFill(b,n,it&&it.col);
