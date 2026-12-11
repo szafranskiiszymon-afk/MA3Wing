@@ -247,6 +247,32 @@ function Get-GdtfImage([string]$leaf) {
     }
     return $null
 }
+# miniatury gobo: pelne obrazki z GDTF/MA potrafia miec ~1-2 MB, a most wysyla je w tej samej petli co dane do iPada
+# -> na slabym Wi-Fi iPad "gubil" polaczenie. Wysylamy male PNG (max 128 px), robione raz i trzymane w %TEMP%.
+$goboFound = @{}
+$thumbDir = Join-Path $env:TEMP 'MA3Wing-thumbs'
+function Get-GoboThumb([string]$file) {
+    if ($file -match '\.svg$') { return $file }
+    try {
+        if (-not (Test-Path $script:thumbDir)) { [void](New-Item -ItemType Directory -Path $script:thumbDir) }
+        $key = ($file.ToLowerInvariant() -replace '[^a-z0-9]', '_')
+        if ($key.Length -gt 120) { $key = $key.Substring($key.Length - 120) }
+        $dest = Join-Path $script:thumbDir ($key + '.png')
+        if (Test-Path $dest) { return $dest }
+        Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+        $img = [System.Drawing.Image]::FromFile($file)
+        try {
+            $sc = [Math]::Min(1.0, 128.0 / [Math]::Max($img.Width, $img.Height))
+            $w = [Math]::Max(1, [int]($img.Width * $sc)); $h = [Math]::Max(1, [int]($img.Height * $sc))
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.DrawImage($img, 0, 0, $w, $h); $g.Dispose()
+            $bmp.Save($dest, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+        } finally { $img.Dispose() }
+        return $dest
+    } catch { return $file }
+}
 function Find-GoboImage([string]$name) {
     if ($null -eq $script:goboIndex) {
         $script:goboIndex = @{}
@@ -340,6 +366,7 @@ $CmdLineFile = Join-Path $env:TEMP 'MA3Wing-cmdline.txt'
 $EscFile = Join-Path $env:TEMP 'MA3Wing-esc.txt'
 $EncFile = Join-Path $env:TEMP 'MA3Wing-enc.txt'
 $EncFnFile = Join-Path $env:TEMP 'MA3Wing-encfn.txt'
+try { Write-Host '  przygotowuje indeks obrazkow gobo...' -ForegroundColor DarkGray; $goboMiss = 99; [void](Find-GoboImage 'x.png'); $goboMiss = 0 } catch {}   # raz na starcie, a nie w trakcie pracy
 try { [IO.File]::WriteAllText($EncFile, '', (New-Object Text.UTF8Encoding $false)) } catch {}   # linia komend z iPada, czyta ja wtyczka
 try { [IO.File]::WriteAllText($CmdLineFile, '', (New-Object Text.UTF8Encoding $false)) } catch {}   # zapisuje go wtyczka MA3Wing.lua w onPC
 $stateStamp = [DateTime]::MinValue
@@ -613,7 +640,8 @@ try {
                         $name = [Uri]::UnescapeDataString($path.Substring(6)).ToLowerInvariant()
                         $full = $ctx.Request.QueryString['p']                 # pelna sciezka z MA (opcjonalnie)
                         if ($full) { $name = $full.ToLowerInvariant() }
-                        $file = Find-GoboImage $name
+                        if ($goboFound.ContainsKey($name)) { $file = $goboFound[$name] }   # tez zapamietane braki - bez ponownego przeszukiwania GDTF
+                        else { $file = Find-GoboImage $name; if ($file) { $file = Get-GoboThumb $file }; $goboFound[$name] = $file }
                         if ($file) {
                             $bytes = [IO.File]::ReadAllBytes($file)
                             $res.ContentType = $(if ($file -match '\.jpe?g$') { 'image/jpeg' } elseif ($file -match '\.svg$') { 'image/svg+xml' } else { 'image/png' })
