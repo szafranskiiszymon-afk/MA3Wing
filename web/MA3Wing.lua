@@ -1406,7 +1406,7 @@ local alLast, alSid, alVar = nil, nil, nil
 ALDBG = {}
 local function alCmd(c)   -- v95: wynik kazdej komendy (pierwsze 12) do ALDBG -> MA3Wing-show.txt na laptopie
     local ok, r = pcall(Cmd, c)
-    if #ALDBG < 20 then ALDBG[#ALDBG + 1] = clean(c):gsub(',', ' ') .. ' => ' .. tostring(ok) .. ' ' .. clean(tostring(r)) ; ALDIRTY = true end
+    if false then ALDBG[#ALDBG + 1] = clean(c):gsub(',', ' ') .. ' => ' .. tostring(ok) .. ' ' .. clean(tostring(r)) ; ALDIRTY = true end
 end
 local function alWeight(mode, t)
     if mode == '/' then return 2 * t - 1
@@ -1443,7 +1443,7 @@ local function alignApply(mode, deltas)
 end
 local function alignFeed(t)
     local sid, mode, rest = t:match('^([^|]*)|([^|]*)|(.*)$')
-    if #ALDBG < 12 then ALDBG[#ALDBG + 1] = 'FEED ' .. clean(t):gsub(',', ' ') .. ' sel=' .. clean(selectionList()):gsub(',', ' '); ALDIRTY = true end
+    if false then ALDBG[#ALDBG + 1] = 'FEED ' .. clean(t):gsub(',', ' ') .. ' sel=' .. clean(selectionList()):gsub(',', ' '); ALDIRTY = true end
     if not sid then return end
     local m = {}
     for k, v in rest:gmatch('([^=;]+)=([^;]+)') do m[k] = tonumber(v) end
@@ -1511,7 +1511,8 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
     put('SCRDBG', ''); put('SEQPROPS', '')
-    put('ALDBG', table.concat(ALDBG, ' ## '))   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
+    put('ALDBG', '')
+    if PFXDBG then put('PFXDBG', table.concat(PFXDBG, ' ## ')) end   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
     if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
@@ -1822,9 +1823,26 @@ local function fidRanges(ids)
     end
     return table.concat(out, ',')
 end
+PFXDBG = nil   -- v97: diagnostyka dopasowania presetow (pierwsze presety) -> MA3Wing-show.txt
+local pfxDbgN = 0
+local function pdbg(t) PFXDBG = PFXDBG or {}; if #PFXDBG < 40 then PFXDBG[#PFXDBG + 1] = clean(t):gsub(',', ' '); PFXDIRTY = true end end
 local function presetFids(h)
     local ok, d = pcall(GetPresetData, h, false, true)
+    local ok2, d2 = ok, d
     if not ok or type(d) ~= 'table' then ok, d = pcall(GetPresetData, h) end
+    if pfxDbgN < 4 then
+        pfxDbgN = pfxDbgN + 1
+        pdbg('PRESET ' .. tostring(prop(h, 'name')) .. ' no=' .. tostring(prop(h, 'no')) .. ' gpd(h false true)=' .. tostring(ok2) .. ' ' .. type(d2) .. ' gpd(h)=' .. tostring(ok) .. ' ' .. type(d))
+        if type(d) == 'table' then
+            local n = 0
+            for k, v in pairs(d) do
+                n = n + 1; if n > 8 then break end
+                local sub = ''
+                if type(v) == 'table' then local m = 0; for k2, v2 in pairs(v) do m = m + 1; if m > 8 then break end; sub = sub .. ' ' .. tostring(k2) .. '=' .. (type(v2) == 'table' and '{t}' or tostring(v2)) end end
+                pdbg('  k=' .. tostring(k) .. '(' .. type(k) .. ') v=' .. type(v) .. sub)
+            end
+        else pdbg('  data=' .. tostring(d)) end
+    end
     if not ok or type(d) ~= 'table' then return nil end
     if not pfxDumped then
         pfxDumped = true
@@ -1870,6 +1888,7 @@ local function pfxTick()
             local ok, l = pcall(ObjectList, 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX)
             if ok and type(l) == 'table' then for _, h in ipairs(l) do pfxQueue[#pfxQueue + 1] = {t, h} end end
         end
+        if pfxDbgN == 0 then pdbg('QUEUE ' .. #pfxQueue) end
         if #pfxQueue == 0 then return false end
     end
     local changed = false
@@ -1883,6 +1902,7 @@ local function pfxTick()
         if no then
             local ids = presetFids(h)
             local v = ids and fidRanges(ids) or ''
+            if pfxDbgN <= 4 and #(PFXDBG or {}) < 40 then pdbg('  -> PFX' .. t .. '.' .. no .. '=' .. v) end
             local key = 'PFX' .. t .. '.' .. no
             if pfxCache[key] ~= v then pfxCache[key] = v; changed = true end
         end
@@ -2115,9 +2135,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v96), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v97), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v96), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v97), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2186,6 +2206,7 @@ local function run()
         if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
         if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
         if ALDIRTY then ALDIRTY = false; changed = true end   -- v95: diagnostyka Align
+        if PFXDIRTY then PFXDIRTY = false; changed = true end   -- v97
         if tick % 20 == 5 then local oks, ch = pcall(scr7Scan); if not oks then if tick < 100 then say('maly ekran: blad ' .. tostring(ch)) end elseif ch then changed = true end end   -- v90: maly ekran na zywo
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
