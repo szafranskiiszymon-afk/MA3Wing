@@ -558,31 +558,61 @@ local function propsOf(h, maxN)
     return table.concat(out, ',')
 end
 local function clsOf(h) local ok, c = pcall(function() return h:GetClass() end); return ok and tostring(c) or '?' end
-local function scrDiscover()
+local function scrDiscover()   -- v89: druga, celowana runda (widoki, ekrany, przyciski widokow, displeje)
     local L, total = {}, 0
-    local function add(t) if total > 45000 then return false end; L[#L + 1] = t; total = total + #t + 3; return true end
-    local INT = 'Window|Pool|Screen|View|Display|Content|Grid|Scroll|Bar'
-    local function interesting(name, cls)
-        for w in INT:gmatch('[^|]+') do if name:find(w) or cls:find(w) then return true end end
-        return false
+    local LIM = 60000
+    local function add(t) if total > LIM then return false end; L[#L + 1] = t; total = total + #t + 4; return true end
+    local KEEP = {NAME=1,NO=1,DISPLAY=1,X=1,Y=1,W=1,H=1,SCROLLV=1,SCROLLH=1,POOLTYPE=1,ACTION=1,OBJECTACTIONENABLED=1,POOLCOLUMNSCOUNT=1,POOLCOLOR=1,SHOWTITLEBAR=1,SCREENCONTENTMASK=1,REQUESTEDW=1,REQUESTEDH=1,VIEW=1,OBJECT=1,TARGET=1,SCREEN=1,PAGE=1,INDEX=1,COUNT=1,TYPE=1,CLASS=1,TITLE=1,LABEL=1,APPEARANCE=1,FIRST=1,OFFSET=1,ROWS=1,COLUMNS=1,SIZE=1,ICON=1}
+    local function pr(h, all)
+        local out = {}
+        local okc, n = pcall(function() return h:PropertyCount() end)
+        if not okc or type(n) ~= 'number' then return '' end
+        for i = 0, math.min(n - 1, 80) do
+            local okn, nm = pcall(function() return h:PropertyName(i) end)
+            if okn and nm and (all or KEEP[tostring(nm):upper()] or tostring(nm):upper():find('SCROLL') or tostring(nm):upper():find('VIEW') or tostring(nm):upper():find('ACTION')) then
+                local okv, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end)
+                local sv = tostring(v)
+                if okv and v ~= nil and sv ~= '' and #sv < 70 then out[#out + 1] = nm .. ':' .. clean(sv):gsub(',', ' ') end
+            end
+        end
+        return table.concat(out, ',')
     end
-    local function walk(h, path, depth, maxD, withAll)
-        if depth > maxD or total > 45000 then return end
+    local function walk(h, path, depth, maxD, all)
+        if depth > maxD or total > LIM then return end
         for i, c in ipairs(children(h)) do
             local nm, cls = tostring(prop(c, 'name') or i), clsOf(c)
-            local hit = withAll or interesting(nm, cls)
-            if hit then add(path .. '/' .. nm .. '[' .. cls .. ']{' .. propsOf(c, 50) .. '}') end
-            walk(c, path .. '/' .. nm, depth + 1, maxD, withAll or nm:find('Screen') ~= nil)
+            add(path .. '/' .. nm .. '[' .. cls .. ']{' .. pr(c, all) .. '}')
+            if not nm:find('Settings') and not cls:find('Grid') then walk(c, path .. '/' .. nm, depth + 1, maxD, all) end
         end
     end
     local okp, prof = pcall(CurrentProfile)
-    if okp and prof then add('PROFILE ' .. tostring(prop(prof, 'name'))); walk(prof, 'P', 1, 7, false) end
+    if okp and prof then
+        add('PROFILE ' .. tostring(prop(prof, 'name')))
+        for i, c in ipairs(children(prof)) do add('TOP ' .. i .. ' ' .. tostring(prop(c, 'name')) .. '[' .. clsOf(c) .. '] n=' .. #children(c)) end
+        for _, c in ipairs(children(prof)) do
+            local nm = tostring(prop(c, 'name') or '')
+            if nm == 'Views' then
+                for _, v in ipairs(children(c)) do
+                    add('VIEW ' .. tostring(prop(v, 'no')) .. ' ' .. tostring(prop(v, 'name')) .. '{' .. pr(v, false) .. '}')
+                    for _, w in ipairs(children(v)) do
+                        add('  W ' .. tostring(prop(w, 'name')) .. '{' .. pr(w, false) .. '}')
+                        for _, ws in ipairs(children(w)) do local wn = tostring(prop(ws, 'name') or ''); if wn:find('PoolSettings') or wn:find('Scroll') then add('    S ' .. wn .. '{' .. pr(ws, false) .. '}') end end
+                    end
+                end
+            elseif nm:find('Screen') or nm:find('ViewButton') or nm:find('Display') or nm:find('View') then
+                walk(c, 'P/' .. nm, 1, 6, true)
+            end
+        end
+    end
     for d = 1, 8 do
         local okd, disp = pcall(GetDisplayByIndex, d)
-        if okd and disp then add('DISPLAY ' .. d .. '[' .. clsOf(disp) .. ']{' .. propsOf(disp, 40) .. '}'); walk(disp, 'D' .. d, 1, 6, false) end
+        if okd and disp then
+            add('DISPLAY ' .. d .. '[' .. clsOf(disp) .. ']{' .. pr(disp, true) .. '}')
+            for i, c in ipairs(children(disp)) do add('  DC ' .. d .. '.' .. i .. ' ' .. tostring(prop(c, 'name')) .. '[' .. clsOf(c) .. '] n=' .. #children(c)) end
+        end
     end
     SCRD = table.concat(L, ' ## ')
-    say('rozpoznanie ekranow: ' .. #L .. ' wpisow, ' .. #SCRD .. ' znakow (SCRDBG)')
+    say('rozpoznanie ekranow v89: ' .. #L .. ' wpisow, ' .. #SCRD .. ' znakow (SCRDBG)')
 end
 local seqActSaid = false
 local function seqAction(h)   -- v87: "Object Action" sekwencji (Pool Default / Select / Flash / Go+ / Temp / Toggle / Goto / Load / None)
@@ -1991,9 +2021,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v88), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v89), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v88), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v89), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
