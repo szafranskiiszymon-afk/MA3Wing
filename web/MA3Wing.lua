@@ -299,10 +299,13 @@ local GOBO_GROUPS = { Gobo = true }
 -- Wylaczenie = channel set "open/out/off/no prism/none" w tym kanale (nie z funkcji pryzmatu), a dla
 -- osobnego kanalu pryzmatu bez takiego setu - set o najnizszej wartosci DMX.
 local prismCache = {}
+PRISMDBG = {}
 local function prismOf(sf, key)
-    if key and prismCache[key] ~= nil then return prismCache[key] end
+    if key and prismCache[key] ~= nil and prismCache[key] ~= '' then return prismCache[key] end
     local out, seen = {}, {}
+    local dbg = {}
     local okc, chans = pcall(GetUIChannels, sf)
+    dbg[#dbg + 1] = 'sf=' .. tostring(sf) .. ' chans=' .. tostring(okc) .. ' ' .. (type(chans) == 'table' and #chans or type(chans))
     if okc and type(chans) == 'table' then
         for _, ui in ipairs(chans) do
             local ok3, a = pcall(GetAttributeByUIChannel, ui)
@@ -319,6 +322,7 @@ local function prismOf(sf, key)
                     local inFns = (tostring(fns or '')):lower():find('prism') ~= nil
                     local inSets = sets:lower():find('prism') ~= nil
                     if own or inFns or inSets then
+                        dbg[#dbg + 1] = name .. ' own=' .. tostring(own) .. ' fn=' .. tostring(inFns) .. ' set=' .. tostring(inSets) .. ' ok=' .. tostring(okc2) .. ' sets=' .. clean(sets):sub(1, 120)
                         local best, bestDmx, low, lowDmx = nil, nil, nil, nil
                         for _, st in ipairs((function() local t = {}; for x in sets:gmatch('[^;]+') do t[#t + 1] = x end; return t end)()) do
                             local q = {}; for y in (st .. '~'):gmatch('([^~]*)~') do q[#q + 1] = y end
@@ -342,6 +346,7 @@ local function prismOf(sf, key)
     end
     local r = table.concat(out, ';')
     if key then prismCache[key] = r end
+    if #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = tostring(key) .. ': ' .. table.concat(dbg, ' / ') .. ' => ' .. r; PRISMDIRTY = true end
     return r
 end
 local function selectionTypes()
@@ -368,6 +373,7 @@ local function selectionTypes()
         if not typeCache[t.key] then typeCache[t.key] = attrsOf(t.sf, GOBO_GROUPS) end
         t.attrs = typeCache[t.key]
         local okp, pr = pcall(prismOf, t.sf, t.key); t.prism = okp and pr or ''
+        if not okp and #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = 'BLAD ' .. tostring(t.key) .. ': ' .. clean(tostring(pr)); PRISMDIRTY = true end
     end
     return types
 end
@@ -1563,7 +1569,8 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
     put('SCRDBG', ''); put('SEQPROPS', '')
     put('ALDBG', '')
-    if PFXDBG then put('PFXDBG', table.concat(PFXDBG, ' ## ')) end   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
+    if PFXDBG then put('PFXDBG', table.concat(PFXDBG, ' ## ')) end
+    put('PRISMDBG', table.concat(PRISMDBG, ' ## '))   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
     if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
@@ -2212,9 +2219,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v100), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v101), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v100), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v101), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2284,6 +2291,7 @@ local function run()
         if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
         if ALDIRTY then ALDIRTY = false; changed = true end   -- v95: diagnostyka Align
         if PFXDIRTY then PFXDIRTY = false; changed = true end   -- v97
+        if PRISMDIRTY then PRISMDIRTY = false; changed = true end   -- v101
         if tick % 20 == 5 then local oks, ch = pcall(scr7Scan); if not oks then if tick < 100 then say('maly ekran: blad ' .. tostring(ch)) end elseif ch then changed = true end end   -- v90: maly ekran na zywo
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
