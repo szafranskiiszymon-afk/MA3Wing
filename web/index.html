@@ -736,6 +736,7 @@ function encFlush(){
     if(encAcc[i]===0)continue;
     const steps=encAcc[i];encAcc[i]=0;const a=encSlot[i];if(!a)continue;
     const amt=encFine[i]?Math.round(Math.abs(steps))/10:Math.abs(steps);
+    if(PAD.align>0){cmdSend('Attribute "'+a.name+'" At '+padAlignExpr(steps>0?amt:-amt));continue;}   // Align on: spread over the selection
     if(CAP_ENC&&wsOk){encSum[a.name]=Math.round(((encSum[a.name]||0)+(steps>0?amt:-amt))*1000)/1000;encDirty=true;continue;}
     cmdSend('Attribute "'+a.name+'" At '+(steps>0?'+ ':'- ')+amt);
   }
@@ -1894,6 +1895,12 @@ function padReset(step){if(PAD.timer){clearTimeout(PAD.timer);padFlush();}
   PAD.tot=m?{p:m.p,t:m.t}:{p:0,t:0};padDotTo();}
 function padClearMem(){PAD.step=0;PAD.mem={};PAD.tot={p:0,t:0};PAD.acc={p:0,t:0};}
 function padPaintAll(){PAD.dot.forEach(f=>f());}
+// Align next to the encoders (group bar): one Align state for the pad and the encoders, like MA's Align key
+{const fa=key(fgRow,'Align','height:30px;width:62px;flex:none;font-size:11px;line-height:1.05;padding:0 2px',()=>{PAD.align=(PAD.align+1)%ALIGN_MODES.length;padPaintAll();});
+  fgRow.insertBefore(fa,shBtn);
+  PAD.dot.push(()=>{const on=PAD.align>0;fa.style.background=on?'#ffc71a':'';fa.style.color=on?'#1a1400':'';
+    fa.innerHTML='Align<br><b style="font:700 12px ui-monospace,Menlo,monospace">'+(on?ALIGN_MODES[PAD.align]:'Off')+'</b>';});
+  padPaintAll();}
 const padTab=makePad(cPadView,false);
 key(padTab.top,'Prev','height:34px;width:70px;flex:none',()=>{padReset(-1);cmdSend('Previous');});
 key(padTab.top,'Next','height:34px;width:70px;flex:none',()=>{padReset(1);cmdSend('Next');});
