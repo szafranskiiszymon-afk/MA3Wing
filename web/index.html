@@ -128,9 +128,10 @@ setInterval(()=>{if(window.MA3_DEMO||document.hidden)return;const now=Date.now()
   if(!ws){connect();return;}
   if(ws.readyState===0&&now-connStart>8000){reconnectNow();return;}            // still connecting after 8 s
   if(ws.readyState===1){if(now-connStart<40000)return;                          // just connected: the first big batch of data takes a while
-    try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge ignores it
-    // dead only if our data does not leave AND nothing came from the bridge for a long time
-    if(ws.bufferedAmount>0&&now-lastMsgAt>12000){if(!stuckSince)stuckSince=now;else if(now-stuckSince>8000){stuckSince=0;reconnectNow();}}else stuckSince=0;}
+    try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge answers "pong" every time
+    // dead only if NOTHING (not even pong) came from the bridge for a long time. Before, bufferedAmount>0 alone
+    // (Safari keeps it >0) + a quiet MA made the iPad reconnect every ~48 s, and taps sent meanwhile were lost.
+    if(now-lastMsgAt>15000){if(!stuckSince)stuckSince=now;else if(now-stuckSince>8000){stuckSince=0;reconnectNow();}}else stuckSince=0;}
   else if(ws.readyState===3&&now-connStart>3000)reconnectNow();},2000);
 function connect(){
   if(window.MA3_DEMO){dotEl.style.background='#5e5ce6';hostEl.textContent='podgląd – dane z Twojego show, bez MA';return;}

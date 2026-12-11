@@ -519,6 +519,7 @@ function Send-MAKeys([string]$mode, [string]$text) {
 }
 
 function Invoke-Line([string]$line) {
+    if ($line -eq 'ping') { if ($script:curClient) { Send-Client $script:curClient 'pong' }; return }   # iPad sprawdza, czy most zyje
     $parts = $line -split "`t", 3
     if ($parts.Count -lt 3) { return }
     if ($parts[0] -eq '!keys') { Send-MAKeys $parts[1] $parts[2]; return }
