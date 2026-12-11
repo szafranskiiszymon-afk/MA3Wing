@@ -609,7 +609,7 @@ local function scr7Scan()
         scrDbgDone = true
         local cp = {}
         for _, e in ipairs(cand) do cp[#cp + 1] = e[1] .. ' -> ' .. widgetInfo(e[2]) end
-        SCRD = 'CAND ' .. table.concat(cp, ' | ') .. ' ## BTN ' .. table.concat(btns, ' | ') .. ' ## ' .. table.concat(dbg, ' ## ')
+        SCRD = nil; local _ = 'CAND ' .. table.concat(cp, ' | ') .. ' ## BTN ' .. table.concat(btns, ' | ') .. ' ## ' .. table.concat(dbg, ' ## ')
         say('maly ekran (display ' .. SMALL_DISPLAY .. '): ' .. #wins .. ' okien, konfiguracja ' .. tostring(first))
     end
     -- przyciski paska widokow: widoki z pul przypisane do malego ekranu (maska), w kolejnosci numerow
@@ -1451,8 +1451,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
-    if SCRD then put('SCRDBG', SCRD) end
-    if SEQPROPS then put('SEQPROPS', SEQPROPS) end
+    put('SCRDBG', ''); put('SEQPROPS', '')   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
     if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
@@ -2056,9 +2055,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v92), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v93), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v92), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v93), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
