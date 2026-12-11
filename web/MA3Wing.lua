@@ -558,62 +558,79 @@ local function propsOf(h, maxN)
     return table.concat(out, ',')
 end
 local function clsOf(h) local ok, c = pcall(function() return h:GetClass() end); return ok and tostring(c) or '?' end
-local function scrDiscover()   -- v89: druga, celowana runda (widoki, ekrany, przyciski widokow, displeje)
-    local L, total = {}, 0
-    local LIM = 60000
-    local function add(t) if total > LIM then return false end; L[#L + 1] = t; total = total + #t + 4; return true end
-    local KEEP = {NAME=1,NO=1,DISPLAY=1,X=1,Y=1,W=1,H=1,SCROLLV=1,SCROLLH=1,POOLTYPE=1,ACTION=1,OBJECTACTIONENABLED=1,POOLCOLUMNSCOUNT=1,POOLCOLOR=1,SHOWTITLEBAR=1,SCREENCONTENTMASK=1,REQUESTEDW=1,REQUESTEDH=1,VIEW=1,OBJECT=1,TARGET=1,SCREEN=1,PAGE=1,INDEX=1,COUNT=1,TYPE=1,CLASS=1,TITLE=1,LABEL=1,APPEARANCE=1,FIRST=1,OFFSET=1,ROWS=1,COLUMNS=1,SIZE=1,ICON=1}
-    local function pr(h, all)
-        local out = {}
-        local okc, n = pcall(function() return h:PropertyCount() end)
-        if not okc or type(n) ~= 'number' then return '' end
-        for i = 0, math.min(n - 1, 80) do
-            local okn, nm = pcall(function() return h:PropertyName(i) end)
-            if okn and nm and (all or KEEP[tostring(nm):upper()] or tostring(nm):upper():find('SCROLL') or tostring(nm):upper():find('VIEW') or tostring(nm):upper():find('ACTION')) then
-                local okv, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end)
-                local sv = tostring(v)
-                if okv and v ~= nil and sv ~= '' and #sv < 70 then out[#out + 1] = nm .. ':' .. clean(sv):gsub(',', ' ') end
-            end
+-- v90: zawartosc malego ekranu (display 7) na zywo: okna (pula, przewiniecie, akcja) + przyciski paska widokow
+SMALL_DISPLAY = 7
+SCR7 = {}
+local function gd(h, k) local ok, v = pcall(function() return h:Get(k, Enums.Roles.Display) end); if ok and v ~= nil then return tostring(v) end; local v2 = prop(h, k:lower()); return v2 ~= nil and tostring(v2) or '' end
+local function widgetInfo(w)
+    local cls = tostring(prop(w, 'name') or clsOf(w))
+    local info = {cls, gd(w, 'X'), gd(w, 'Y'), gd(w, 'W'), gd(w, 'H'), '', '', '', '', ''}
+    for _, c in ipairs(children(w)) do
+        local nm = tostring(prop(c, 'name') or '')
+        if nm:find('PoolSettings') or nm:find('Settings') and gd(c, 'POOLTYPE') ~= '' then
+            info[6] = gd(c, 'POOLTYPE'); info[7] = gd(c, 'ACTION'); info[8] = gd(c, 'OBJECTACTIONENABLED'); info[9] = gd(c, 'POOLCOLOR'); info[10] = gd(c, 'POOLCOLUMNSCOUNT')
+        elseif nm:find('Scroll') then
+            info[11] = gd(c, 'SCROLLV')
         end
-        return table.concat(out, ',')
     end
-    local function walk(h, path, depth, maxD, all)
-        if depth > maxD or total > LIM then return end
+    for k = 1, 11 do info[k] = clean(info[k] or ''):gsub(',', ' ') end
+    return table.concat(info, ',')
+end
+local scrDbgDone = false
+local function scr7Scan()
+    local okp, prof = pcall(CurrentProfile)
+    if not okp or not prof then return false end
+    local sc = nil
+    for _, c in ipairs(children(prof)) do if tostring(prop(c, 'name') or '') == 'ScreenConfigurations' then sc = c end end
+    local wins, btns, dbg, cand = {}, {}, {}, {}
+    local function isSmall(h) return gd(h, 'DISPLAY') == tostring(SMALL_DISPLAY) end
+    local function walk(h, path, depth)
+        if depth > 7 then return end
         for i, c in ipairs(children(h)) do
             local nm, cls = tostring(prop(c, 'name') or i), clsOf(c)
-            add(path .. '/' .. nm .. '[' .. cls .. ']{' .. pr(c, all) .. '}')
-            if not nm:find('Settings') and not cls:find('Grid') then walk(c, path .. '/' .. nm, depth + 1, maxD, all) end
+            if not scrDbgDone and #dbg < 400 then
+                local pp = {}
+                for _, k in ipairs({'DISPLAY','X','Y','W','H','VIEW','OBJECT','TARGET','INDEX','SCREEN','ACTIVE','SELECTED','CURRENT'}) do local v = gd(c, k); if v ~= '' and #v < 50 then pp[#pp + 1] = k .. ':' .. clean(v):gsub(',', ' ') end end
+                dbg[#dbg + 1] = path .. '/' .. nm .. '[' .. cls .. ']{' .. table.concat(pp, ',') .. '}'
+            end
+            if cls == 'ViewWidget' or nm:match('^Window') then
+                if isSmall(c) then cand[#cand + 1] = {path, c} end
+            elseif not nm:find('Settings') then
+                walk(c, path .. '/' .. nm, depth + 1)
+            end
+            if (cls:find('ViewButton') or nm:find('ViewButton')) then btns[#btns + 1] = path .. '/' .. nm end
         end
     end
-    local okp, prof = pcall(CurrentProfile)
-    if okp and prof then
-        add('PROFILE ' .. tostring(prop(prof, 'name')))
-        for i, c in ipairs(children(prof)) do add('TOP ' .. i .. ' ' .. tostring(prop(c, 'name')) .. '[' .. clsOf(c) .. '] n=' .. #children(c)) end
-        for _, c in ipairs(children(prof)) do
-            local nm = tostring(prop(c, 'name') or '')
-            if nm == 'Views' then
-                for _, v in ipairs(children(c)) do
-                    add('VIEW ' .. tostring(prop(v, 'no')) .. ' ' .. tostring(prop(v, 'name')) .. '{' .. pr(v, false) .. '}')
-                    for _, w in ipairs(children(v)) do
-                        add('  W ' .. tostring(prop(w, 'name')) .. '{' .. pr(w, false) .. '}')
-                        for _, ws in ipairs(children(w)) do local wn = tostring(prop(ws, 'name') or ''); if wn:find('PoolSettings') or wn:find('Scroll') then add('    S ' .. wn .. '{' .. pr(ws, false) .. '}') end end
-                    end
+    if sc then walk(sc, 'SC', 1) end
+    -- pierwsza konfiguracja ekranow z oknami na malym ekranie
+    local first = cand[1] and cand[1][1] or nil
+    for _, e in ipairs(cand) do if e[1] == first then wins[#wins + 1] = widgetInfo(e[2]) end end
+    if not scrDbgDone then
+        scrDbgDone = true
+        local cp = {}
+        for _, e in ipairs(cand) do cp[#cp + 1] = e[1] .. ' -> ' .. widgetInfo(e[2]) end
+        SCRD = 'CAND ' .. table.concat(cp, ' | ') .. ' ## BTN ' .. table.concat(btns, ' | ') .. ' ## ' .. table.concat(dbg, ' ## ')
+        say('maly ekran (display ' .. SMALL_DISPLAY .. '): ' .. #wins .. ' okien, konfiguracja ' .. tostring(first))
+    end
+    -- przyciski paska widokow: widoki z pul przypisane do malego ekranu (maska), w kolejnosci numerow
+    local views = {}
+    for _, c in ipairs(children(prof)) do
+        if tostring(prop(c, 'name') or '') == 'Views' then
+            for _, v in ipairs(children(c)) do
+                local m = tonumber(gd(v, 'SCREENCONTENTMASK')) or 0
+                if math.floor(m / (2 ^ (SMALL_DISPLAY - 1))) % 2 == 1 then
+                    local vw = {}
+                    for _, w in ipairs(children(v)) do vw[#vw + 1] = widgetInfo(w) end
+                    views[#views + 1] = tostring(prop(v, 'no')) .. '~' .. clean(prop(v, 'name')) .. '~' .. table.concat(vw, '^')
                 end
-            elseif nm:find('Screen') or nm:find('ViewButton') or nm:find('Display') or nm:find('View') then
-                walk(c, 'P/' .. nm, 1, 6, true)
             end
         end
     end
-    for d = 1, 8 do
-        local okd, disp = pcall(GetDisplayByIndex, d)
-        if okd and disp then
-            add('DISPLAY ' .. d .. '[' .. clsOf(disp) .. ']{' .. pr(disp, true) .. '}')
-            for i, c in ipairs(children(disp)) do add('  DC ' .. d .. '.' .. i .. ' ' .. tostring(prop(c, 'name')) .. '[' .. clsOf(c) .. '] n=' .. #children(c)) end
-        end
-    end
-    SCRD = table.concat(L, ' ## ')
-    say('rozpoznanie ekranow v89: ' .. #L .. ' wpisow, ' .. #SCRD .. ' znakow (SCRDBG)')
+    local a, b = table.concat(wins, '^'), table.concat(views, ';')
+    if SCR7[1] ~= a or SCR7[2] ~= b then SCR7 = {a, b}; return true end
+    return false
 end
+local function scrDiscover() end
 local seqActSaid = false
 local function seqAction(h)   -- v87: "Object Action" sekwencji (Pool Default / Select / Flash / Go+ / Temp / Toggle / Goto / Load / None)
     local a = ''
@@ -1420,6 +1437,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
     if SCRD then put('SCRDBG', SCRD) end
+    if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
@@ -2021,9 +2039,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v89), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v90), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v89), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v90), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2091,7 +2109,7 @@ local function run()
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
         if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
         if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
-        if tick == 150 then local okd, ed = pcall(scrDiscover); if not okd then say('rozpoznanie ekranow: blad ' .. tostring(ed)) else changed = true end end   -- v88
+        if tick % 20 == 5 then local oks, ch = pcall(scr7Scan); if not oks then if tick < 100 then say('maly ekran: blad ' .. tostring(ch)) end elseif ch then changed = true end end   -- v90: maly ekran na zywo
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
