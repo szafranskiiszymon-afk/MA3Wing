@@ -631,15 +631,30 @@ local function scr7Scan()
     return false
 end
 local function scrDiscover() end
-local seqActSaid = false
-local function seqAction(h)   -- v87: "Object Action" sekwencji (Pool Default / Select / Flash / Go+ / Temp / Toggle / Goto / Load / None)
-    local a = ''
-    local ok, v = pcall(function() return h:Get('ObjectAction', Enums.Roles.Display) end)
-    if ok and v ~= nil then a = tostring(v) end
-    if a == '' then local o2, v2 = pcall(prop, h, 'objectaction'); if o2 and v2 ~= nil then a = tostring(v2) end end
-    a = clean(a)
-    if not seqActSaid then seqActSaid = true; say('akcja sekwencji (Object Action): ' .. (a ~= '' and a or 'NIE ODCZYTANA')) end
-    return a
+local seqActProp = nil   -- v91: nazwa wlasciwosci akcji szukana po wszystkich wlasciwosciach sekwencji
+SEQPROPS = nil
+local function seqAction(h)
+    if seqActProp == nil then
+        seqActProp = false
+        local okc, n = pcall(function() return h:PropertyCount() end)
+        local all = {}
+        if okc and type(n) == 'number' then
+            for i = 0, n - 1 do
+                local okn, nm = pcall(function() return h:PropertyName(i) end)
+                if okn and nm then
+                    local okv, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end)
+                    all[#all + 1] = tostring(nm) .. ':' .. clean(tostring(v)):gsub(',', ' ')
+                    local u = tostring(nm):upper()
+                    if not seqActProp and u:find('ACTION') then seqActProp = nm end
+                end
+            end
+        end
+        SEQPROPS = table.concat(all, ',')
+        say('akcja sekwencji: wlasciwosc ' .. tostring(seqActProp))
+    end
+    if not seqActProp then return '' end
+    local ok, v = pcall(function() return h:Get(seqActProp, Enums.Roles.Display) end)
+    return (ok and v ~= nil) and clean(tostring(v)) or ''
 end
 local function poolScan()
     local out, keys = {}, {}
@@ -1437,6 +1452,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
     if SCRD then put('SCRDBG', SCRD) end
+    if SEQPROPS then put('SEQPROPS', SEQPROPS) end
     if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
@@ -2039,9 +2055,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v90), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v91), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v90), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v91), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
