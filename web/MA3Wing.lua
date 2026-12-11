@@ -1886,10 +1886,11 @@ local function pfxTick()
         pfxNext = os.clock() + 300   -- v78: pelny przeglad presetow co ~5 min (GetPresetData bywa ciezkie)
         for _, t in ipairs({2, 3, 4, 6}) do
             local ok, l = pcall(ObjectList, 'Preset ' .. t .. '.1 Thru ' .. t .. '.' .. POOL_MAX)
-            if ok and type(l) == 'table' then for _, h in ipairs(l) do pfxQueue[#pfxQueue + 1] = {t, h} end end
+            if not ok or type(l) ~= 'table' or #l == 0 then l = viaDataPool('PRE', t) end   -- v97: jak w puli presetow - ObjectList bywa puste
+            for _, h in ipairs(l or {}) do pfxQueue[#pfxQueue + 1] = {t, h} end
         end
         if pfxDbgN == 0 then pdbg('QUEUE ' .. #pfxQueue) end
-        if #pfxQueue == 0 then return false end
+        if #pfxQueue == 0 then pfxNext = os.clock() + 20; return false end   -- nic nie znaleziono: sprobuj znowu niedlugo
     end
     local changed = false
     local t0 = os.clock()
@@ -2135,9 +2136,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v97), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v98), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v97), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v98), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
