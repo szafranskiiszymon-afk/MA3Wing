@@ -1340,7 +1340,7 @@ const vBtns={};
 VIEWBTN.forEach(v=>{const b=el('div','flex:1;position:relative;background:#2c2d31;border-radius:3px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 14px/1.15 -apple-system,sans-serif;color:#fff;padding:14px 6px 4px;box-sizing:border-box;touch-action:none;cursor:pointer',sViews,
     '<span style="position:absolute;left:5px;top:3px;font:600 12px -apple-system,sans-serif">'+v[0]+'</span><svg style="position:absolute;right:5px;top:4px" width="18" height="12" viewBox="0 0 18 12"><path d="M1 6C3.5 2 6 1 9 1s5.5 1 8 5c-2.5 4-5 5-8 5S3.5 10 1 6Z" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="9" cy="6" r="2.4" fill="#fff"/></svg>'+v[1]);
   vBtns[v[0]]=b;
-  b.addEventListener('pointerdown',e=>{e.preventDefault();vib();if(v[2]){saveScrTop();scrPool=v[2];renderScr(true);}else cmdSend('View '+v[0]);});});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();vib();cmdSend('View '+v[0]);if(v[2]){saveScrTop();scrPool=v[2];renderScr(true);}});});   // switches the console's small screen too, like Special Dialog
 function seqAct(a){a=String(a||'').replace(/\s+/g,'').toLowerCase();   // MA's Object Action -> our name; Pool Default / unknown = Select (MA's pool default)
   return {'select':'Select','flash':'Flash','go+':'Go+','go':'Go+','temp':'Temp','toggle':'Toggle','goto':'Goto','load':'Load','none':'None'}[a]||'Select';}
 const SEQ_TRI='<svg viewBox="0 0 40 30" width="62%" style="max-height:60%"><path d="M20 2 L38 28 L2 28 Z" fill="currentColor"/></svg>';
