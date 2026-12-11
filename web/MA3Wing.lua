@@ -329,8 +329,19 @@ local function prismOf(sf, key, attrs)
     for _, a in ipairs(attrs or {}) do
         if a[2] and not seen[a[2]] then seen[a[2]] = true; local e = prismEntry(a[2], a[3], a[7], a[6], a[8]); if e then out[#out + 1] = e end end
     end
-    local okc, chans = pcall(GetUIChannels, sf)   -- reszta kanalow (inne grupy niz Gobo / Prism)
+    local nch = 0
+    local parts = {}
+    for _, x in ipairs(type(sf) == 'table' and sf or {sf}) do
+        parts[#parts + 1] = x
+        if #parts < 40 then   -- tez podczesci (np. osobna czesc z pryzmatem), gdy nie ma ich w zaznaczeniu
+            local oks, sub = pcall(GetSubfixture, x)
+            if oks and sub then for _, c in ipairs(children(sub)) do if #parts < 40 then parts[#parts + 1] = c end end end
+        end
+    end
+    for _, sfx in ipairs(parts) do
+    local okc, chans = pcall(GetUIChannels, sfx)   -- wszystkie kanaly wszystkich czesci urzadzenia z zaznaczenia
     if okc and type(chans) == 'table' then
+        nch = nch + #chans
         for _, ui in ipairs(chans) do
             local ok3, a = pcall(GetAttributeByUIChannel, ui)
             if ok3 and a ~= nil then
@@ -346,9 +357,10 @@ local function prismOf(sf, key, attrs)
             end
         end
     end
+    end
     local r = table.concat(out, ';')
     if key then prismCache[key] = r end
-    if #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = tostring(key) .. ': attrs=' .. #(attrs or {}) .. ' => ' .. r; PRISMDIRTY = true end
+    if #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = tostring(key) .. ': attrs=' .. #(attrs or {}) .. ' czesci=' .. #parts .. ' kanaly=' .. nch .. ' => ' .. r; PRISMDIRTY = true end
     return r
 end
 local function selectionTypes()
@@ -362,9 +374,10 @@ local function selectionTypes()
             local t = byKey[key]
             if not t then
                 if #types >= 6 then break end
-                t = { name = name, fids = {}, sf = idx, key = key }
+                t = { name = name, fids = {}, sf = idx, key = key, sfs = {} }
                 byKey[key] = t; types[#types + 1] = t
             end
+            if #t.sfs < 16 then t.sfs[#t.sfs + 1] = idx end   -- v103: czesci urzadzenia (pryzmat bywa w innej niz pierwsza)
             local oks, sub = pcall(GetSubfixture, idx)
             local fid = oks and sub and tonumber(prop(sub, 'fid'))
             if fid then t.fids[#t.fids + 1] = fid end
@@ -374,7 +387,7 @@ local function selectionTypes()
     for _, t in ipairs(types) do
         if not typeCache[t.key] then typeCache[t.key] = attrsOf(t.sf, GOBO_GROUPS) end
         t.attrs = typeCache[t.key]
-        local okp, pr = pcall(prismOf, t.sf, t.key, t.attrs); t.prism = okp and pr or ''
+        local okp, pr = pcall(prismOf, t.sfs, t.key, t.attrs); t.prism = okp and pr or ''
         if not okp and #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = 'BLAD ' .. tostring(t.key) .. ': ' .. clean(tostring(pr)); PRISMDIRTY = true end
     end
     return types
@@ -2221,9 +2234,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v102), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v103), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v102), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v103), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
