@@ -1889,7 +1889,8 @@ local function sqUpdate()
         if okr and r then
             local cur = prop(e[2], 'currentcue')
             local cno = (cur ~= nil and type(cur) ~= 'string') and tonumber(prop(cur, 'no')) or nil
-            run[#run + 1] = e[1] .. ':' .. ((cno and cno > 0) and string.format('%g', cno / 1000) or '')
+            local cnm = (cur ~= nil and type(cur) ~= 'string') and clean(prop(cur, 'name') or ''):gsub('[:,]', ' ') or ''
+            run[#run + 1] = e[1] .. ':' .. ((cno and cno > 0) and string.format('%g', cno / 1000) or '') .. ':' .. cnm   -- v92: + nazwa cue
         end
     end
     local sel = ''
@@ -2055,9 +2056,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v91), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v92), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v91), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v92), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 

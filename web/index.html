@@ -54,6 +54,7 @@ html,body{margin:0;background:#000;overflow:hidden;touch-action:none;-webkit-use
 #stage.ma .track{background:#08090b;border:1px solid #2b2e34;border-radius:2px}
 #stage.ma .cap{background:linear-gradient(#4a4e57,#2a2d33)!important;border-color:#000;border-radius:2px}
 #hint{position:absolute;left:0;right:0;top:0;bottom:0;display:none;align-items:center;justify-content:center;color:#fff;font:600 20px -apple-system,sans-serif;text-align:center;background:#000;z-index:9;padding:30px}
+@keyframes sqoff{from{opacity:1}to{opacity:.15}}
 </style>
 </head>
 <body>
@@ -1320,7 +1321,7 @@ function setDrawer(o){drawerOpen=o;if(o&&typeof setScreen==='function')setScreen
 
 // slide-out "Ekran MA" (v86): copy of the console screen under the encoders -
 // pool window (7 x 3, title cell top-left) switched by the view buttons on the right + executor bar 291-298 / 191-198
-let SQRUN={},SQSEL=0,scrOpen=false,scrTimer=null,scrPool='SEQ';let scrTop={};try{localStorage.removeItem('ma3wing.scrtop');}catch(e){}
+let SQRUN={},SQCUE={},SQOFF={},SQSEL=0,scrOpen=false,scrTimer=null,scrPool='SEQ';let scrTop={};try{localStorage.removeItem('ma3wing.scrtop');}catch(e){}
 function saveScrTop(){const P=POOLS[scrPool];if(!P||!(P.list||[]).length)return;scrTop[scrPool]=sGrid.scrollTop;}   // remembered on the iPad, like the scrolled pool on the console
 const SCR_POOLS={SEQ:{title:'Sequence',col:'#f5d000',tc:'#1a1400'},PLG:{title:'Plugins',col:'#e83fd6',tc:'#2a0026'}};
 const scrDr=el('div','position:absolute;left:8px;right:8px;bottom:0;height:600px;background:#1a1a1d;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px #000;padding:8px 10px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;z-index:6;transform:translateY(110%);transition:transform .22s ease',stage);scrDr.classList.add('mabody');
@@ -1379,7 +1380,11 @@ function poolTile(n,it,pool){
   const act=pool==='SEQ'?(scrDef.obj?seqAct(it.act,scrDef.act):seqAct(scrDef.act)):'';
   if(pool==='SEQ'&&act==='Go+')el('div','position:absolute;inset:16px 0 4px;display:flex;align-items:center;justify-content:center;color:'+(run?'rgba(255,255,255,.95)':'rgba(255,255,255,.35)'),t,SEQ_TRI);
   if(pool==='SEQ'&&act&&act!=='Go+'&&act!=='Select')el('div','position:absolute;right:3px;top:3px;z-index:1;font:800 10px -apple-system,sans-serif;letter-spacing:.3px;color:#fff;background:rgba(0,0,0,.55);border-radius:3px;padding:1px 4px',t,act.toUpperCase());   // action badge (Toggle / Temp / Flash...)
-  const nm=el('div','position:absolute;left:3px;right:3px;top:18px;bottom:4px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 16px/1.1 -apple-system,sans-serif;color:'+(lt?'#1c1c1e':'#fff')+';text-shadow:'+(lt?'none':'0 1px 2px #000')+';overflow:hidden',t,esc(it.name||''));
+  const off=pool==='SEQ'&&!run&&SQOFF[n]&&SQOFF[n]>Date.now();
+  if(pool==='SEQ'&&(run||off)){const cn=run?(SQCUE[n]||(SQRUN[n]?'Cue '+SQRUN[n]:'')):'';
+    el('div','position:absolute;left:3px;right:3px;bottom:3px;z-index:1;border-radius:2px;padding:1px 4px;font:700 11px/1.25 -apple-system,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+      +(run?'background:#1d6b2c;color:#fff':'background:#5a1d1d;color:#ffb3b3;animation:sqoff 2s linear forwards'),t,run?('▸'+(SQRUN[n]?esc(SQRUN[n])+' ':'')+esc(SQCUE[n]&&SQCUE[n]!=='Cue '+SQRUN[n]?SQCUE[n]:'')):'gaśnie…');}
+  const nm=el('div','position:absolute;left:3px;right:3px;top:18px;bottom:'+((pool==='SEQ'&&(run||off))?20:4)+'px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 16px/1.1 -apple-system,sans-serif;color:'+(lt?'#1c1c1e':'#fff')+';text-shadow:'+(lt?'none':'0 1px 2px #000')+';overflow:hidden',t,esc(it.name||''));
   fitText(nm,rowH-20,16,9);
   let sx=0,sy=0,held=false;
   const mom=act==='Flash'||act==='Temp';   // momentary: on while pressed, like on the console
@@ -1440,7 +1445,9 @@ function drawBarCell(n){const c=barCells[n];if(!c)return;
 function renderBar(){Object.keys(barCells).forEach(n=>drawBarCell(+n));}
 function renderScr(jump){if(!scrOpen)return;renderPoolGrid(jump);renderBar();}
 function scrFeedback(k,v){
-  if(k==='SQRUN'){SQRUN={};(v||'').split(';').filter(Boolean).forEach(x=>{const q=x.split(':');SQRUN[+q[0]]=q[1]||'';});}
+  if(k==='SQRUN'){const prev=SQRUN;SQRUN={};SQCUE={};(v||'').split(';').filter(Boolean).forEach(x=>{const q=x.split(':');SQRUN[+q[0]]=q[1]||'';SQCUE[+q[0]]=q.slice(2).join(':').trim();});
+    const now=Date.now();Object.keys(prev).forEach(n=>{if(SQRUN[n]===undefined)SQOFF[n]=now+2000;});Object.keys(SQRUN).forEach(n=>{delete SQOFF[n];});   // just went off -> "gaśnie" for a moment, like MA
+    setTimeout(()=>{if(scrOpen)renderPoolGrid(false);},2100);}
   else if(k==='SQSEL')SQSEL=+v||0;
   else if(k==='SCR7'){LIVE7=(v||'').split('^').filter(Boolean);applyScreen(false);return;}
   else if(k==='SCR7V'){VIEWS7=(v||'').split(';').filter(Boolean).map(x=>{const q=x.split('~');return {no:q[0],name:q[1]||('View '+q[0]),wins:(q[2]||'').split('^').filter(Boolean)};});renderViewBtns();applyScreen(false);return;}
