@@ -1399,6 +1399,50 @@ local function userVar(n)
 end
 local function pdec(t) return (t:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end
 local lastVarCl, lastVarEsc, lastVarEnc = nil, nil, nil
+-- v94: Align z iPada (pad / enkodery): "sesja|tryb|Atrybut=suma;Atrybut=suma" w zmiennej MA3W_ALIGN.
+-- Zmiana rozkladana na zaznaczenie w kolejnosci zaznaczenia (wagi jak tryby Align w MA), osobna komenda na urzadzenie,
+-- potem przywrocenie tego samego zaznaczenia (w tej samej kolejnosci).
+local alLast, alSid, alVar = nil, nil, nil
+local function alWeight(mode, t)
+    if mode == '/' then return 2 * t - 1
+    elseif mode == '<' then return t
+    elseif mode == '>' then return 1 - t
+    elseif mode == '><' then return math.abs(2 * t - 1)
+    elseif mode == '<>' then return 1 - math.abs(2 * t - 1) end
+    return 1
+end
+local function alignApply(mode, deltas)
+    local sel = selectionList()
+    local subs = {}
+    for a in (sel:match('#(.*)$') or ''):gmatch('[^,]+') do subs[#subs + 1] = a end
+    local n = #subs
+    if n < 2 then
+        for attr, d in pairs(deltas) do pcall(Cmd, string.format('Attribute "%s" At %s %g', attr, d < 0 and '-' or '+', math.abs(d))) end
+        return
+    end
+    for i, addr in ipairs(subs) do
+        local w = alWeight(mode, (i - 1) / (n - 1))
+        for attr, d in pairs(deltas) do
+            local v = math.floor(w * d * 100 + 0.5) / 100
+            if v ~= 0 then pcall(Cmd, string.format('Fixture %s Attribute "%s" At %s %g', addr, attr, v < 0 and '-' or '+', math.abs(v))) end
+        end
+    end
+    pcall(Cmd, 'ClearSelection')
+    pcall(Cmd, 'Fixture ' .. table.concat(subs, ' + '))
+end
+local function alignFeed(t)
+    local sid, mode, rest = t:match('^([^|]*)|([^|]*)|(.*)$')
+    if not sid then return end
+    local m = {}
+    for k, v in rest:gmatch('([^=;]+)=([^;]+)') do m[k] = tonumber(v) end
+    if alLast == 'base' then alLast, alSid = m, sid; return end   -- start wtyczki: stara wartosc zmiennej = stan bazowy
+    if alLast == nil or sid ~= alSid then alLast, alSid = {}, sid end
+    local d = {}
+    local any = false
+    for k, v in pairs(m) do local dd = v - (alLast[k] or 0); if math.abs(dd) > 1e-6 then d[k] = dd; any = true end end
+    alLast = m
+    if any then local ok, err = pcall(alignApply, mode, d); if not ok then say('align: ' .. tostring(err)) end end
+end
 local function varTick()
     local e = userVar('MA3W_ESC')
     if e ~= nil and e ~= lastVarEsc then
@@ -1411,6 +1455,9 @@ local function varTick()
     if sv ~= nil then seqFeed(pdec(sv)) end
     local fv = userVar('MA3W_ENCFN')
     if fv ~= nil then fnFeed(pdec(fv)) end
+    local av = userVar('MA3W_ALIGN')
+    if alVar == nil then alVar = av or ''; if av ~= nil then alLast = 'base'; alignFeed(pdec(av)) end
+    elseif av ~= nil and av ~= alVar then alVar = av; alignFeed(pdec(av)) end
     local en = userVar('MA3W_ENC')
     if en ~= nil and en ~= lastVarEnc then lastVarEnc = en; encFeed(pdec(en)) end
     local c = userVar('MA3W_CL')
@@ -2055,9 +2102,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v93), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v94), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v93), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v94), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
