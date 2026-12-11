@@ -178,7 +178,7 @@ function feedback(line){
   if(p[1]==='MSF1'||p[1]==='MSF2'){if(typeof msfFeedback==='function')msfFeedback(+p[1].slice(3)-1,p[2]||'');return;}
   if(/^ATTR/.test(p[1]||'')){attrFeedback(p[1],p[2]||'');return;}
   if(/^EXEC\d+$/.test(p[1]||'')){applyExec(+p[1].slice(4),p[2]||'');return;}
-  if(/^(GRP|SEQ|PLG|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
+  if(/^(GRP|SEQ|PLG|APP|PRE\d+\.)/.test(p[1]||'')){poolFeedback(p[1],p[2]||'');return;}
   if(p[1]==='SQRUN'||p[1]==='SQSEL'||p[1]==='SCR7'||p[1]==='SCR7V'){if(typeof scrFeedback==='function')scrFeedback(p[1],p[2]||'');return;}
   if(/^LAY/.test(p[1]||'')){layoutFeedback(p[1],p[2]||'');return;}
   if(p[1]==='KEYS'){maTyped=(p[2]==='ok');return;}
@@ -254,18 +254,19 @@ function swAction(act,o){const obj=o.obj;
     return;}
   if(act==='Update'){cmdSend('Update '+obj+' /Merge');osc('Update '+obj);return;}
   if(act==='Edit'){cmdSend('Edit '+obj);osc('Edit '+obj+' – edytor otwarty w MA');return;}
-  if(act==='Label'){askBox('Nazwa dla '+obj,{type:'text',value:o.name||''},[['Zapisz',v=>{v=String(v||'').replace(/"/g,'');if(v){cmdSend('Label '+obj+' "'+v+'"');osc('Label '+obj+' "'+v+'"');}}],['Anuluj',null]]);return;}
+  if(act==='Label'){labelDialog(obj,o.name||'');return;}
   if(act==='Copy'){askBox('Kopiuj '+obj+' na numer',{type:'number',value:''},[['Kopiuj',v=>{v=String(v||'').trim();if(/^[\d.]+$/.test(v)){const t=obj.replace(/[\d.]+$/,'')+v;cmdSend('Copy '+obj+' At '+t+' /Overwrite');osc('Copy '+obj+' → '+t);}}],['Anuluj',null]]);return;}
   if(act==='Delete'){askBox('Usunąć '+(o.label?o.label+' ('+obj+')':obj)+'?',null,[['Usuń',()=>{cmdSend('Delete '+obj+' /NoConfirmation');osc('Delete '+obj);}],['Anuluj',null]],true);return;}
 }
 // small dialog on the stage: title, optional input, buttons [[label, fn(value)|null]]
-function askBox(title,inp,btns,danger){
+function askBox(title,inp,btns,danger,extra){
   const ov=el('div','position:absolute;left:0;top:0;width:1180px;height:820px;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center',stage);
   const bx=el('div','width:420px;background:#1c1c1f;border:1px solid #3a3a3f;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px',ov);
   el('div','font:600 16px -apple-system,sans-serif;color:#fff',bx,esc(title));
   let field=null;
   if(inp){field=el('input','height:44px;border-radius:8px;border:1px solid #3a3a3f;background:#000;color:#ffc71a;font:500 20px ui-monospace,Menlo,monospace;padding:0 12px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto',bx);
     field.type=inp.type==='number'?'text':'text';if(inp.type==='number')field.inputMode='decimal';field.value=inp.value||'';setTimeout(()=>{try{field.focus();field.select();}catch(e){}},60);}
+  if(extra)extra(bx);
   const row=el('div','display:flex;gap:8px;flex-wrap:wrap',bx);
   const done=()=>{if(field){try{field.blur();}catch(e){}}ov.remove();viewReset();};
   btns.forEach(([lab,fn],i)=>{const red=danger&&i===0;key(row,lab,'height:46px;flex:1 1 30%;font-size:14px'+(i===0?(red?';background:#ff453a;color:#fff':';background:#ffc71a;color:#1a1400'):''),null,()=>{const v=field?field.value:null;done();if(fn)fn(v);});});
@@ -351,10 +352,23 @@ function applyExec(n,v){
 // command goes over OSC, e.g. "Store Preset 2.3".
 let maTyped=true;      // false when the bridge could not type into onPC (minimized)
 // Label from the iPad: MA would ask for the name on the console screen - ask here instead and send Label X "name"
-function objName(obj){const m=/^(Preset|Group|Sequence)\s+(\d+)(?:\.(\d+))?$/i.exec(obj||'');if(!m)return '';
+function objLabel(obj){const m=/^(Preset|Group|Sequence)\s+(\d+)(?:\.(\d+))?$/i.exec(obj||'');if(!m)return '';
   const P=/^preset/i.test(m[1])?POOLS['PRE'+m[2]+'.']:/^group/i.test(m[1])?POOLS.GRP:POOLS.SEQ,n=+(m[3]||m[2]);return (P&&P.items&&P.items[n]&&P.items[n].name)||'';}
-function labelAsk(obj){typeKey('{ESC}');S.cmd='';showCmd();
-  askBox('Nazwa dla '+obj,{type:'text',value:objName(obj)},[['Zapisz',v=>{v=String(v||'').replace(/"/g,'').trim();if(v){cmdSend('Label '+obj+' "'+v+'"');osc('Label '+obj+' "'+v+'"');}}],['Anuluj',null]]);}
+function labelAsk(obj){typeKey('{ESC}');S.cmd='';showCmd();labelDialog(obj);}
+// name + colour (plugin v107: Appearance pool, with a ready palette 901-916) -> Label X "name" ; Assign Appearance N At X
+function labelDialog(obj,curName){const old=curName!=null?curName:objLabel(obj);let pick=null;
+  askBox('Nazwa i kolor: '+obj,{type:'text',value:old},[['Zapisz',v=>{v=String(v||'').replace(/"/g,'').trim();
+      if(v&&v!==old){cmdSend('Label '+obj+' "'+v+'"');}
+      if(pick)cmdSend('Assign Appearance '+pick+' At '+obj);
+      osc((v&&v!==old?'Label '+obj+' "'+v+'"':'')+(pick?' · kolor: Appearance '+pick:''));}],['Anuluj',null]],false,
+    bx=>{const A=POOLS.APP,list=(A.list||Object.keys(A.items).map(Number)).filter(n=>A.items[n]&&A.items[n].col).sort((a,b)=>a-b);
+      if(!list.length){el('div','font:12px -apple-system,sans-serif;color:#8e8e93',bx,'Kolory pojawią się po uruchomieniu wtyczki v107 (paleta Appearance 901–916).');return;}
+      el('div','font:12px -apple-system,sans-serif;color:#8e8e93;margin-bottom:-4px',bx,'Kolor (opcjonalnie)');
+      const g=el('div','display:grid;grid-template-columns:repeat(8,1fr);gap:6px;max-height:150px;overflow-y:auto;touch-action:pan-y',bx);
+      const cells=[];
+      list.slice(0,64).forEach(n=>{const it=A.items[n];const c=el('div','height:36px;border-radius:6px;background:'+it.col+';border:2px solid #3a3a3f;box-sizing:border-box;cursor:pointer',g);c.title=(it.name||'')+' ('+n+')';
+        cells.push(c);c.addEventListener('pointerdown',e=>{e.preventDefault();pick=pick===n?null:n;cells.forEach(x=>{x.style.borderColor='#3a3a3f';x.style.boxShadow='';});
+          if(pick){c.style.borderColor='#fff';c.style.boxShadow='0 0 0 2px #ffc71a';}});});});}
 function completeWith(obj){
   let c=S.cmd.trim();
   if(/^Label$/i.test(c)){labelAsk(obj);return;}   // Label, then tap a preset/group: name typed on the iPad
@@ -882,7 +896,7 @@ xl.querySelectorAll('div').forEach(d=>{if(d.style.width===U+'px')d.style.width=X
 [xr1,xr2].forEach(r=>r.querySelectorAll('.k').forEach(k=>{k.style.width=XK+'px';k.style.height=XH+'px';k.style.fontSize='12px';}));
 
 // ===== Groups / Presets pools (plugin v7: GRPn, GRPLIST, PREt.n, PREt.LIST) =====
-const POOLS={GRP:{items:{},list:null},SEQ:{items:{},list:null},PLG:{items:{},list:null}};
+const POOLS={GRP:{items:{},list:null},SEQ:{items:{},list:null},PLG:{items:{},list:null},APP:{items:{},list:null}};
 const PTYPES=[[2,'Position'],[3,'Gobo'],[4,'Color'],[6,'Focus']];
 const PCOL={};   // color presets: n -> [rrggbb, slot name] (plugin v26)
 PTYPES.forEach(t=>{POOLS['PRE'+t[0]+'.']={items:{},list:null};});
@@ -890,7 +904,7 @@ const PALL=[21,22,23,24,25];PALL.forEach(n=>{POOLS['PRE'+n+'.']={items:{},list:n
 let curTab='Wing',presetType=2,poolPage=0,poolTimer=null;
 const PER_PAGE=48;   // 6 x 8
 function poolFeedback(k,v){
-  let m=/^(GRP|SEQ|PLG|PRE\d+\.)(LIST|\d+)$/.exec(k);if(!m)return;
+  let m=/^(GRP|SEQ|PLG|APP|PRE\d+\.)(LIST|\d+)$/.exec(k);if(!m)return;
   const P=POOLS[m[1]];if(!P)return;
   // removed objects are parked, not forgotten: the bridge only sends changes, so a preset re-stored with the
   // same name/colour is not sent again - it must come back from the parked copy when it reappears in LIST
@@ -900,6 +914,7 @@ function poolFeedback(k,v){
     P.list.forEach(n=>{if(!P.items[n])P.items[n]=P.parked[n]||{name:'',col:''};delete P.parked[n];});}
   else{const q=v.split('|'),it={name:q[0]||'',col:/^#[0-9a-f]{6}$/i.test(q[1]||'')?q[1]:'',act:(q[2]||'').trim()};   // SEQ: + Object Action (plugin v87)
     if(P.list&&P.list.indexOf(+m[2])<0)P.parked[+m[2]]=it;else P.items[+m[2]]=it;}
+  if(m[1]==='APP')return;   // colours for the Label dialog
   if(m[1]==='SEQ'||m[1]==='PLG'){if(typeof scrFeedback==='function')scrFeedback('',null);return;}   // v85: Ekran MA panel
   clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},80);
 }

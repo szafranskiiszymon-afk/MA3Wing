@@ -412,8 +412,7 @@ local function firstNum(h, names)
     end
     return nil
 end
-local function appearanceColor(obj)
-    local ap = prop(obj, 'appearance')
+local function apColor(ap)   -- v107: kolor samego obiektu Appearance
     if ap == nil or type(ap) == 'string' or type(ap) == 'number' then return '' end
     local r = firstNum(ap, {'backr', 'back_r', 'colorr', 'r'})
     local g = firstNum(ap, {'backg', 'back_g', 'colorg', 'g'})
@@ -433,6 +432,7 @@ local function appearanceColor(obj)
     local function c(x) x = math.floor(x * k + 0.5); if x < 0 then x = 0 elseif x > 255 then x = 255 end; return x end
     return string.format('#%02x%02x%02x', c(r), c(g), c(b))
 end
+local function appearanceColor(obj) return apColor(prop(obj, 'appearance')) end
 local function execInfo()
     local out, sig = {}, {}
     for _, n in ipairs(EXECS) do
@@ -477,6 +477,7 @@ local function viaDataPool(kind, t)
     if kind == 'GRP' then return children(prop(dp, 'groups')) end
     if kind == 'SEQ' then return children(prop(dp, 'sequences')) end
     if kind == 'PLG' then return children(prop(dp, 'plugins')) end
+    if kind == 'APP' then local oks, sd = pcall(ShowData); return oks and children(prop(sd, 'appearances')) or {} end
     if kind ~= 'PRE' then return {} end
     local pp = prop(dp, 'presetpools')
     for _, pool in ipairs(children(pp)) do
@@ -707,6 +708,35 @@ local function scr7Scan()
     return false
 end
 local function scrDiscover() end
+-- v107: paleta kolorow dla iPada (Appearance 901-916), tworzona tylko w pustych miejscach puli
+local PALETTE = {{'Czerwony',255,0,0},{'Pomaranczowy',255,128,0},{'Zolty',255,220,0},{'Limonka',160,255,0},{'Zielony',0,200,0},{'Mietowy',0,255,160},
+    {'Cyjan',0,220,255},{'Niebieski',0,90,255},{'Indygo',80,0,255},{'Fioletowy',160,0,255},{'Magenta',255,0,200},{'Rozowy',255,120,170},
+    {'Bialy',255,255,255},{'Szary',128,128,128},{'Grafit',60,60,60},{'Brazowy',140,80,30}}
+local paletteDone = false
+local function paletteEnsure()
+    if paletteDone then return end
+    paletteDone = true
+    for i, c in ipairs(PALETTE) do
+        local no = 900 + i
+        local ok, l = pcall(ObjectList, 'Appearance ' .. no)
+        if not ok or type(l) ~= 'table' or #l == 0 then
+            pcall(Cmd, string.format('Store Appearance %d "iPad %s"', no, c[1]))
+            ok, l = pcall(ObjectList, 'Appearance ' .. no)
+            local h = ok and type(l) == 'table' and l[1] or nil
+            if h then
+                for k, v in pairs({backr = c[2], backg = c[3], backb = c[4], backalpha = 255}) do
+                    if not pcall(function() h:Set(k, v) end) then pcall(function() h[k] = v end) end
+                end
+                -- jesli MA trzyma kolory jako 0..1, przeskaluj
+                local rr = tonumber(prop(h, 'backr'))
+                if rr and rr > 0 and rr <= 1 and c[2] > 1 then
+                    for k, v in pairs({backr = c[2] / 255, backg = c[3] / 255, backb = c[4] / 255, backalpha = 1}) do pcall(function() h:Set(k, v) end) end
+                end
+            end
+        end
+    end
+    say('paleta kolorow dla iPada: Appearance 901-916')
+end
 local seqActProp = nil   -- v91: nazwa wlasciwosci akcji szukana po wszystkich wlasciwosciach sekwencji
 SEQPROPS = nil
 local function seqAction(h)
@@ -744,7 +774,7 @@ local function poolScan()
                 if no then
                     nums[#nums + 1] = no
                     if prefix == 'SEQ' then seqHandles[#seqHandles + 1] = {no, h} end
-                    out[prefix .. no] = clean(prop(h, 'name')) .. '|' .. appearanceColor(h)
+                    out[prefix .. no] = clean(prop(h, 'name')) .. '|' .. (prefix == 'APP' and apColor(h) or appearanceColor(h))
                     if prefix == 'SEQ' then out[prefix .. no] = out[prefix .. no] .. '|' .. seqAction(h) end   -- v87: Object Action sekwencji
                     keys[#keys + 1] = prefix .. no
                     if prefix == 'PRE4.' then
@@ -779,6 +809,7 @@ local function poolScan()
         keys[#keys + 1] = prefix .. 'LIST'
     end
     scan('GRP', 'Group 1 Thru ' .. POOL_MAX, 'GRP')
+    scan('APP', 'Appearance 1 Thru 999', 'APP')   -- v107: kolory do Label z iPada
     seqHandles = {}
     scan('SEQ', 'Sequence 1 Thru ' .. POOL_MAX, 'SEQ')   -- v85
     scan('PLG', 'Plugin 1 Thru 100', 'PLG')               -- v86: pula pluginow (panel "Ekran MA", widok 2)
@@ -2239,9 +2270,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v106), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v107), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v106), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v107), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2328,6 +2359,7 @@ local function run()
         if ALDIRTY then ALDIRTY = false; changed = true end   -- v95: diagnostyka Align
         if PFXDIRTY then PFXDIRTY = false; changed = true end   -- v97
         if PRISMDIRTY then PRISMDIRTY = false; changed = true end   -- v101
+        if tick == 120 then local okp, ep = pcall(paletteEnsure); if not okp then say('paleta: ' .. tostring(ep)) end end   -- v107
         if tick % 20 == 5 then local oks, ch = pcall(scr7Scan); if not oks then if tick < 100 then say('maly ekran: blad ' .. tostring(ch)) end elseif ch then changed = true end end   -- v90: maly ekran na zywo
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
