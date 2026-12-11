@@ -472,7 +472,8 @@ function pad(kind,v){
     if(idx>=0){words[words.length-1]=chain[(idx+1)%chain.length];S.cmd=words.join(' ')+' ';osc(v+' ×'+(idx+2)+' = '+words[words.length-1]);showCmd();return;}
     const t=(c&&!/ $/.test(c)?' ':'')+v+' ';typeText(t);S.cmd=c+t;}
   else if(kind==='dir'){if(v==='Page +')goPage(S.page+1);else if(v==='Page -')goPage(S.page-1);else cmdSend(v);}   // MA has no "Page +" command
-  else if(kind==='please'){if(c.trim()){typeKey('{ESC}');presetGate(c.trim()+storeSfx(c.trim()),full=>{cmdSend(full);afterStore(full);});}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
+  else if(kind==='please'){if(c.trim()&&/^(Store|Update)\b/i.test(c.trim())&&typeof prismWork!=='undefined'&&prismWork)prismRestore();   // never store the temporary prism-off
+    if(c.trim()){typeKey('{ESC}');presetGate(c.trim()+storeSfx(c.trim()),full=>{cmdSend(full);afterStore(full);});}else typeKey('{ENTER}');S.cmd='';S.storeOpt='';}
   else if(kind==='clear'){if(c){typeKey('{ESC}');S.cmd='';}else cmdSend('Clear');}
   else if(kind==='oops'){if(c){const m=/(\S+\s*)$/.exec(c);const n=m?m[1].length:1;typeKey('{BS '+n+'}');S.cmd=c.slice(0,c.length-n);}else cmdSend('Oops');}
   else if(kind==='bs'){typeKey('{BS}');S.cmd=c.slice(0,-1);}
@@ -1286,19 +1287,36 @@ function paintSelMode(){selModeBtn.innerHTML=laySelMode==='2d'?'2D Grid':'Linear
 paintSelMode();
 key(layHead,'✂ Special','height:34px;width:84px;flex:none;font-size:11px;background:#5e5ce6;color:#fff',()=>openShapers());
 // Prism OFF (plugin v100: TPRISMi = where each selected fixture type keeps its prism and which channel set turns it off)
-const prismK=key(layHead,'Prism<br>OFF','height:34px;width:62px;flex:none;font-size:11px;line-height:1.05;background:#8e3a9e;color:#fff;display:none',()=>prismOff());
+const prismK=key(layHead,'Prism<br>OFF','height:34px;width:62px;flex:none;font-size:11px;line-height:1.05;background:#8e3a9e;color:#fff;display:none',()=>prismWork?prismRestore():prismOff());
+// working tool: OFF puts the "off" channel set in the programmer for the selected fixtures; ON knocks those prism
+// attributes out of the programmer again (Attribute "X" At KnockOut), so the prism comes back from the cues.
+// Store/Update first switch it back on, so a temporary "prism off" never ends up in a cue or preset.
+let prismWork=null;try{prismWork=JSON.parse(localStorage.getItem('ma3wing.prismwork')||'null');}catch(e){}   // {groups:[{fids,attrs}]} - kept over a reload
+function prismSave(){try{localStorage.setItem('ma3wing.prismwork',JSON.stringify(prismWork));}catch(e){}}
 function prismTypes(){return GT.types.filter(t=>t&&t.prism&&t.prism.length);}
-function paintPrismK(){prismK.style.display=prismTypes().length?'':'none';}
+function paintPrismK(){prismK.style.display=(prismWork||prismTypes().length)?'':'none';
+  prismK.innerHTML=prismWork?'Prism<br>ON':'Prism<br>OFF';
+  prismK.style.background=prismWork?'#ffc71a':'#8e3a9e';prismK.style.color=prismWork?'#1a1400':'#fff';}
+paintPrismK();
+function curSelFids(){return GT.types.filter(Boolean).flatMap(t=>t.fids||[]);}
 function prismOff(){const T=prismTypes();if(!T.length)return;
   const sig=t=>t.prism.map(p=>p.attr+'='+p.idx).join(',');
   if(T.every(t=>sig(t)===sig(T[0]))&&T.length===GT.types.filter(Boolean).length){   // one kind of fixture (or all alike): just the attributes
     T[0].prism.forEach(p=>cmdSend('Attribute "'+p.attr+'" At ChannelSet '+p.idx));}
   else{   // mixed types: each type its own channel set, then the whole selection back
-    const all=GT.types.filter(Boolean).flatMap(t=>t.fids||[]);
+    const all=curSelFids();
     T.forEach(t=>{if(!(t.fids||[]).length)return;cmdSend('ClearSelection');cmdSend('Fixture '+t.fids.join(' + '));
       t.prism.forEach(p=>cmdSend('Attribute "'+p.attr+'" At ChannelSet '+p.idx));});
     if(all.length){cmdSend('ClearSelection');cmdSend('Fixture '+all.join(' + '));}}
-  osc('Prism OFF: '+T.map(t=>t.name+' ('+t.prism.map(p=>p.attr+' → '+(p.name||'set '+p.idx)).join(', ')+')').join(' · '));}
+  prismWork={groups:T.map(t=>({fids:(t.fids||[]).slice(),attrs:[...new Set(t.prism.map(p=>p.attr))]}))};
+  prismSave();paintPrismK();
+  osc('Prism OFF (roboczo): '+T.map(t=>t.name+' ('+t.prism.map(p=>p.attr+' → '+(p.name||'set '+p.idx)).join(', ')+')').join(' · '));}
+function prismRestore(){if(!prismWork)return;const W=prismWork;prismWork=null;prismSave();
+  const sel=curSelFids();
+  W.groups.forEach(g=>{if(!g.fids.length)return;cmdSend('ClearSelection');cmdSend('Fixture '+g.fids.join(' + '));
+    g.attrs.forEach(a=>cmdSend('Attribute "'+a+'" At KnockOut'));});
+  cmdSend('ClearSelection');if(sel.length)cmdSend('Fixture '+sel.join(' + '));
+  paintPrismK();osc('Prism ON – pryzmat wraca z cue');}
 key(layHead,'⤢','height:34px;width:34px;flex:none',()=>resetLayZoom());
 key(layHead,'⇅','height:34px;width:34px;flex:none',()=>{layFlipY=!layFlipY;try{localStorage.setItem('ma3wing.layflip',layFlipY?'1':'0')}catch(e){}renderViews();});
 const layMain=el('div','flex:1;min-height:0;display:flex;gap:8px',layView);
