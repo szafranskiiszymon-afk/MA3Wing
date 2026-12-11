@@ -540,6 +540,50 @@ local function presetColor(p)
     r, g, b = math.min(1, r + w * 0.6), math.min(1, g + w * 0.6), math.min(1, b + w * 0.6)
     return string.format('%02x%02x%02x', math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. '|'
 end
+-- v88: rozpoznanie, co jest na ekranach MA (okna, pule, przewiniecie) -> SCRDBG (ląduje w MA3Wing-show.txt na laptopie)
+SCRD = nil
+local function propsOf(h, maxN)
+    local out = {}
+    local okc, n = pcall(function() return h:PropertyCount() end)
+    if not okc or type(n) ~= 'number' then return '' end
+    for i = 0, math.min(n - 1, maxN or 60) do
+        local okn, nm = pcall(function() return h:PropertyName(i) end)
+        if okn and nm and nm ~= '' then
+            local okv, v = pcall(function() return h:Get(nm, Enums.Roles.Display) end)
+            if not okv or v == nil then okv, v = pcall(function() return h[nm] end) end
+            local sv = tostring(v)
+            if sv ~= '' and sv ~= 'nil' and #sv < 60 then out[#out + 1] = nm .. ':' .. clean(sv):gsub(',', ' ') end
+        end
+    end
+    return table.concat(out, ',')
+end
+local function clsOf(h) local ok, c = pcall(function() return h:GetClass() end); return ok and tostring(c) or '?' end
+local function scrDiscover()
+    local L, total = {}, 0
+    local function add(t) if total > 45000 then return false end; L[#L + 1] = t; total = total + #t + 3; return true end
+    local INT = 'Window|Pool|Screen|View|Display|Content|Grid|Scroll|Bar'
+    local function interesting(name, cls)
+        for w in INT:gmatch('[^|]+') do if name:find(w) or cls:find(w) then return true end end
+        return false
+    end
+    local function walk(h, path, depth, maxD, withAll)
+        if depth > maxD or total > 45000 then return end
+        for i, c in ipairs(children(h)) do
+            local nm, cls = tostring(prop(c, 'name') or i), clsOf(c)
+            local hit = withAll or interesting(nm, cls)
+            if hit then add(path .. '/' .. nm .. '[' .. cls .. ']{' .. propsOf(c, 50) .. '}') end
+            walk(c, path .. '/' .. nm, depth + 1, maxD, withAll or nm:find('Screen') ~= nil)
+        end
+    end
+    local okp, prof = pcall(CurrentProfile)
+    if okp and prof then add('PROFILE ' .. tostring(prop(prof, 'name'))); walk(prof, 'P', 1, 7, false) end
+    for d = 1, 8 do
+        local okd, disp = pcall(GetDisplayByIndex, d)
+        if okd and disp then add('DISPLAY ' .. d .. '[' .. clsOf(disp) .. ']{' .. propsOf(disp, 40) .. '}'); walk(disp, 'D' .. d, 1, 6, false) end
+    end
+    SCRD = table.concat(L, ' ## ')
+    say('rozpoznanie ekranow: ' .. #L .. ' wpisow, ' .. #SCRD .. ' znakow (SCRDBG)')
+end
 local seqActSaid = false
 local function seqAction(h)   -- v87: "Object Action" sekwencji (Pool Default / Select / Flash / Go+ / Temp / Toggle / Goto / Load / None)
     local a = ''
@@ -1345,6 +1389,7 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
+    if SCRD then put('SCRDBG', SCRD) end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
     if pools and poolKeys then for _, k in ipairs(poolKeys) do put(k, pools[k]) end end
@@ -1946,9 +1991,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v87), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v88), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v87), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v88), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2016,6 +2061,7 @@ local function run()
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
         if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
         if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
+        if tick == 150 then local okd, ed = pcall(scrDiscover); if not okd then say('rozpoznanie ekranow: blad ' .. tostring(ed)) else changed = true end end   -- v88
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
         if tick % 10 == 1 then                      -- nazwy i kolory co ~1 s
