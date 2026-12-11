@@ -158,13 +158,13 @@ function scheduleRedraw(){if(redrawPending)return;redrawPending=true;requestAnim
 const SHOWKEY='ma3wing.show';let showMap={},showDirty=false;
 try{showMap=JSON.parse(localStorage.getItem(SHOWKEY)||'{}')||{};}catch(e){showMap={};}
 setInterval(()=>{if(!showDirty)return;showDirty=false;try{localStorage.setItem(SHOWKEY,JSON.stringify(showMap));}catch(e){}},5000);
-function rememberShow(k,v){if(/^(\/Page|SEL$|ATTR|CMDLINE|KEYS|TYPE|TATTR)/.test(k))return;if(showMap[k]!==v){showMap[k]=v;showDirty=true;}}
+function rememberShow(k,v){if(/^(\/Page|SEL$|ATTR|CMDLINE|KEYS|TYPE|TATTR|TPRISM)/.test(k))return;if(showMap[k]!==v){showMap[k]=v;showDirty=true;}}
 function feedback(line){
   const p=line.split('\t');if(p[0]!=='fb')return;
   rememberShow(p[1]||'',p[2]||'');
   if(/^PCOL4\.\d+$/.test(p[1]||'')){PCOL[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},120);return;}
   if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();else if(curTab==='Views'&&vPresetType===3&&!vEdit)renderPanel();},120);return;}
-  if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
+  if(/^(TYPE|TATTR|TPRISM)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
@@ -1017,10 +1017,11 @@ function typeFeedback(k,v){
   if(k==='TYPEN'){GT.n=+v||0;}
   else if((m=/^TYPE(\d+)$/.exec(k))){const t=T(+m[1]-1);const q=v.split('|');t.name=q[0]||'';t.fids=(q[1]||'').split(',').filter(Boolean).map(Number);}
   else if((m=/^TATTRN(\d+)$/.exec(k))){T(+m[1]-1).an=+v||0;}
+  else if((m=/^TPRISM(\d+)$/.exec(k))){T(+m[1]-1).prism=(v||'').split(';').filter(Boolean).map(x=>{const q=x.split('~');return {attr:q[0],idx:+q[1],name:q[2]||'',where:q[3]||''};});}
   else if((m=/^TATTR(\d+)\.(\d+)$/.exec(k))){const t=T(+m[1]-1);const q=v.split('|');
     t.attrStore[+m[2]-1]={g:q[0],name:q[1],pretty:q[2]||q[1],sets:(q[5]||'').split(';').filter(Boolean).map(s=>{const x=s.split('~');return {fn:x[0],name:x[1],dmx:x[2],img:x[3]||'',rgb:x[4]||''};})};}
   GT.types=GT.store.slice(0,GT.n);GT.types.forEach(t=>{if(t)t.attrs=t.attrStore.slice(0,t.an);});
-  clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},80);
+  clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();paintPrismK();},80);
 }
 // Sunblast pixel effects: pictures exported from the show's Images pool (MA3\gobo\sunblast)
 const SUNFX=[[/no\s*fx/i,'NO FX'],[/vertical lines?.*bounce|vertical.*<->/i,'Vertical Line Bouth'],[/vertical line\s*<-/i,'Vertical Line Left'],[/vertical line\s*->/i,'Vertical Line Right'],
@@ -1284,6 +1285,20 @@ const selModeBtn=key(layHead,'','height:34px;width:64px;flex:none;font-size:11px
 function paintSelMode(){selModeBtn.innerHTML=laySelMode==='2d'?'2D Grid':'Linear';selModeBtn.style.background=laySelMode==='2d'?'#5e5ce6':'';selModeBtn.style.color=laySelMode==='2d'?'#fff':'';}
 paintSelMode();
 key(layHead,'✂ Special','height:34px;width:84px;flex:none;font-size:11px;background:#5e5ce6;color:#fff',()=>openShapers());
+// Prism OFF (plugin v100: TPRISMi = where each selected fixture type keeps its prism and which channel set turns it off)
+const prismK=key(layHead,'Prism<br>OFF','height:34px;width:62px;flex:none;font-size:11px;line-height:1.05;background:#8e3a9e;color:#fff;display:none',()=>prismOff());
+function prismTypes(){return GT.types.filter(t=>t&&t.prism&&t.prism.length);}
+function paintPrismK(){prismK.style.display=prismTypes().length?'':'none';}
+function prismOff(){const T=prismTypes();if(!T.length)return;
+  const sig=t=>t.prism.map(p=>p.attr+'='+p.idx).join(',');
+  if(T.every(t=>sig(t)===sig(T[0]))&&T.length===GT.types.filter(Boolean).length){   // one kind of fixture (or all alike): just the attributes
+    T[0].prism.forEach(p=>cmdSend('Attribute "'+p.attr+'" At ChannelSet '+p.idx));}
+  else{   // mixed types: each type its own channel set, then the whole selection back
+    const all=GT.types.filter(Boolean).flatMap(t=>t.fids||[]);
+    T.forEach(t=>{if(!(t.fids||[]).length)return;cmdSend('ClearSelection');cmdSend('Fixture '+t.fids.join(' + '));
+      t.prism.forEach(p=>cmdSend('Attribute "'+p.attr+'" At ChannelSet '+p.idx));});
+    if(all.length){cmdSend('ClearSelection');cmdSend('Fixture '+all.join(' + '));}}
+  osc('Prism OFF: '+T.map(t=>t.name+' ('+t.prism.map(p=>p.attr+' → '+(p.name||'set '+p.idx)).join(', ')+')').join(' · '));}
 key(layHead,'⤢','height:34px;width:34px;flex:none',()=>resetLayZoom());
 key(layHead,'⇅','height:34px;width:34px;flex:none',()=>{layFlipY=!layFlipY;try{localStorage.setItem('ma3wing.layflip',layFlipY?'1':'0')}catch(e){}renderViews();});
 const layMain=el('div','flex:1;min-height:0;display:flex;gap:8px',layView);
