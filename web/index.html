@@ -1207,9 +1207,8 @@ function layFids(){const L=curLay!==null?LAYS[curLay]:null,s=new Set();if(!L)ret
 function autoPresets(t){
   const P=POOLS['PRE'+t+'.'];const all=(P.list||Object.keys(P.items).map(Number)).slice().sort((a,b)=>a-b);
   const PT=PFX[t];
-  if(PT&&Object.keys(PT).length){const fs=layFids();
-    if(fs.size){const hit=all.filter(n=>{const st=PT[n];if(!st)return false;if(!st.size)return true;   /* no fixtures listed: universal preset, fits everywhere */for(const f of st)if(fs.has(f))return true;return false;});
-      if(hit.length)return hit;}}
+  if(PT&&Object.keys(PT).length){const fs=layFids();   // plugin knows the fixtures of each preset: only presets for this layout's fixtures, otherwise none
+    return fs.size?all.filter(n=>{const st=PT[n];if(!st||!st.size)return false;for(const f of st)if(fs.has(f))return true;return false;}):[];}
   const key=norm(viewName());
   const mine=key.length>=3?all.filter(n=>P.items[n]&&norm(P.items[n].name).indexOf(key)===0):[];
   return mine.length?mine:all;

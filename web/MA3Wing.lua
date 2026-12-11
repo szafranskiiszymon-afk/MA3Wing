@@ -1826,6 +1826,34 @@ end
 PFXDBG = nil   -- v97: diagnostyka dopasowania presetow (pierwsze presety) -> MA3Wing-show.txt
 local pfxDbgN = 0
 local function pdbg(t) PFXDBG = PFXDBG or {}; if #PFXDBG < 40 then PFXDBG[#PFXDBG + 1] = clean(t):gsub(',', ' '); PFXDIRTY = true end end
+local uiFid = {}
+local uiKeysSaid = false
+local function fidOfSub(sub)
+    if sub == nil or type(sub) == 'string' or type(sub) == 'number' then return nil end
+    local f = tonumber(prop(sub, 'fid'))
+    if not f then local okf, f0 = pcall(function() return sub:Get('FID', Enums.Roles.Edit) end); f = okf and tonumber((tostring(f0 or ''):match('^(%d+)'))) end
+    if not f then local a = addrOf(sub):match('^Fixture%s+(%d+)'); f = tonumber(a) end
+    if not f then local okp, par = pcall(function() return sub:Parent() end); if okp and par then f = tonumber(prop(par, 'fid')) end end
+    return f
+end
+function fidOfUi(ui)   -- UI kanal -> numer urzadzenia (FID), z pamiecia
+    if uiFid[ui] ~= nil then return uiFid[ui] or nil end
+    local f = nil
+    local ok, u = pcall(GetUIChannel, ui)
+    if ok and type(u) == 'table' then
+        for _, k in ipairs({'sub_fixture_index', 'subfixture_index', 'subfixtureindex', 'sf_index'}) do
+            local n = tonumber(u[k]); if n then local oks, sub = pcall(GetSubfixture, n); if oks then f = fidOfSub(sub) end; if f then break end end
+        end
+        if not f then for _, k in ipairs({'sub_fixture', 'subfixture', 'fixture'}) do f = fidOfSub(u[k]); if f then break end end end
+        if not f and not uiKeysSaid then
+            uiKeysSaid = true
+            local keys = {}; for kk, vv in pairs(u) do keys[#keys + 1] = tostring(kk) .. ':' .. type(vv) end
+            pdbg('UICHANNEL pola: ' .. table.concat(keys, ' '))
+        end
+    elseif not uiKeysSaid then uiKeysSaid = true; pdbg('GetUIChannel(' .. tostring(ui) .. ') -> ' .. tostring(ok) .. ' ' .. type(u)) end
+    uiFid[ui] = f or false
+    return f
+end
 local function presetFids(h)
     local ok, d = pcall(GetPresetData, h, false, true)
     local ok2, d2 = ok, d
@@ -1868,13 +1896,9 @@ local function presetFids(h)
             if f then addFid(f) end
         end
         if type(k) == 'number' and k >= 1 then
-            local oks, sub = pcall(GetSubfixture, k)
-            if oks and sub then
-                local f = tonumber(prop(sub, 'fid'))
-                if not f then local okf, f0 = pcall(function() return sub:Get('FID', Enums.Roles.Edit) end); f = okf and tonumber((tostring(f0 or ''):match('^(%d+)'))) end
-                if not f then local a = addrOf(sub):match('^Fixture%s+(%d+)'); f = tonumber(a) end
-                addFid(f)
-            end
+            -- v99: klucz to numer UI kanalu (ui_channel_index), NIE numer subfixture - stad bledne dopasowania
+            local ui = (type(v) == 'table' and tonumber(v.ui_channel_index)) or k
+            addFid(fidOfUi(ui))
         end
     end
     return ids
@@ -2136,9 +2160,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v98), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v99), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v98), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v99), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
