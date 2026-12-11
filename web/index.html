@@ -123,15 +123,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=D
 window.addEventListener('pageshow',e=>{if(e.persisted)reconnectNow();});
 window.addEventListener('online',()=>reconnectNow());
 // watchdog: after the iPad sleeps the old socket can look open but be dead, and a new one can hang while Wi-Fi wakes up
-let connStart=0,stuckSince=0,lastMsgAt=0;
+let connStart=0,stuckSince=0,lastMsgAt=0,linkLive=false;
 setInterval(()=>{if(window.MA3_DEMO||document.hidden)return;const now=Date.now();
   if(!ws){connect();return;}
   if(ws.readyState===0&&now-connStart>8000){reconnectNow();return;}            // still connecting after 8 s
-  if(ws.readyState===1){if(now-connStart<40000)return;                          // just connected: the first big batch of data takes a while
-    try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge answers "pong" every time
-    // dead only if NOTHING (not even pong) came from the bridge for a long time. Before, bufferedAmount>0 alone
-    // (Safari keeps it >0) + a quiet MA made the iPad reconnect every ~48 s, and taps sent meanwhile were lost.
-    if(now-lastMsgAt>15000){if(!stuckSince)stuckSince=now;else if(now-stuckSince>8000){stuckSince=0;reconnectNow();}}else stuckSince=0;}
+  if(ws.readyState===1&&NATIVE&&CFG.mode!=='bridge')return;   // the app's own OSC link: no bridge to answer pings
+  if(ws.readyState===1){
+    try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge answers "pong" every time (after any queued data)
+    // the dot tells the truth: green only while the bridge answers. After Safari was in the background the socket
+    // can look open but be dead - no answer for 6 s = orange, 20 s (30 s right after connecting: big first batch) = new link
+    const quiet=now-lastMsgAt;
+    if(quiet>6000&&linkLive){linkLive=false;dotEl.style.background='#ff9f0a';hostEl.textContent='brak odpowiedzi mostu…';}
+    if(quiet>(now-connStart<30000?30000:20000))reconnectNow();}
   else if(ws.readyState===3&&now-connStart>3000)reconnectNow();},2000);
 function connect(){
   if(window.MA3_DEMO){dotEl.style.background='#5e5ce6';hostEl.textContent='podgląd – dane z Twojego show, bez MA';return;}
@@ -143,13 +146,13 @@ function connect(){
     if(!/^https?:/.test(location.protocol)){hostEl.textContent='otwórz przez adres laptopa';return;}
     url='ws://'+location.host+'/ws';
   }
-  const gen=++wsGen;connStart=Date.now();stuckSince=0;
+  const gen=++wsGen;connStart=Date.now();lastMsgAt=connStart;stuckSince=0;linkLive=false;
   try{ws=new WebSocket(url);}catch(e){ws=null;setTimeout(connect,2000);return;}
   const me=ws;
-  ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();setTimeout(()=>{try{LIVE.sent='';liveReq(true);}catch(e){}},300);};
-  ws.onclose=()=>{if(gen!==wsGen)return;wsOk=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(()=>{if(gen===wsGen)connect();},1500);};
+  ws.onopen=()=>{if(gen!==wsGen)return;wsOk=true;lastMirror=null;setTimeout(mirrorCmd,50);if(NATIVE&&CFG.mode!=='bridge'){linkLive=true;dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();}else{dotEl.style.background='#ff9f0a';hostEl.textContent='łączę – czekam na dane…';try{ws.send('ping');}catch(e){}}setTimeout(()=>{try{LIVE.sent='';liveReq(true);}catch(e){}},300);};
+  ws.onclose=()=>{if(gen!==wsGen)return;wsOk=false;linkLive=false;dotEl.style.background='#ff453a';hostEl.textContent='brak połączenia – ponawiam…';setTimeout(()=>{if(gen===wsGen)connect();},1500);};
   ws.onerror=()=>{try{me.close()}catch(e){}};
-  ws.onmessage=e=>{if(gen!==wsGen)return;lastMsgAt=Date.now();String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
+  ws.onmessage=e=>{if(gen!==wsGen)return;lastMsgAt=Date.now();if(!linkLive){linkLive=true;dotEl.style.background='#34c759';hostEl.textContent='połączono: '+linkName();}String(e.data).split('\n').forEach(l=>{try{feedback(l);}catch(err){}});};
 }
 // feedback from onPC: "fb<TAB>/gma3/Page1/Fader201<TAB>65"
 let redrawPending=false;
