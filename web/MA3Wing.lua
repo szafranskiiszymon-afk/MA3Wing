@@ -320,7 +320,9 @@ local function prismEntry(name, pretty, fname, sets, fns)
             if dmx and (lowDmx == nil or dmx < lowDmx) then low, lowDmx = {idx, q[2] or ''}, dmx end
         end
     end
-    local pick = best or (own and low) or nil
+    -- v105: kanaly obrotu / indeksu pryzmatu (Prism1Pos, PrismRot...) zostawiamy w spokoju, chyba ze maja set "off/open"
+    local rotOnly = tostring(name):lower():find('pos') or tostring(name):lower():find('rot') or tostring(name):lower():find('index') or tostring(name):lower():find('speed')
+    local pick = best or ((own and not rotOnly) and low) or nil
     if not pick then return nil end
     return name .. '~' .. pick[1] .. '~' .. clean(pick[2]):gsub('[~;]', ' ') .. '~' .. (own and 'kanal' or (inFns and 'funkcja' or 'set'))
 end
@@ -2236,9 +2238,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v104), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v105), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v104), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v105), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
