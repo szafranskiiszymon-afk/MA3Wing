@@ -300,12 +300,36 @@ local GOBO_GROUPS = { Gobo = true }
 -- osobnego kanalu pryzmatu bez takiego setu - set o najnizszej wartosci DMX.
 local prismCache = {}
 PRISMDBG = {}
-local function prismOf(sf, key)
+local function prismEntry(name, pretty, fname, sets, fns)
+    sets = tostring(sets or '')
+    local own = (tostring(name) .. ' ' .. tostring(pretty) .. ' ' .. tostring(fname)):lower():find('prism') ~= nil
+    local inFns = tostring(fns or ''):lower():find('prism') ~= nil
+    local inSets = sets:lower():find('prism') ~= nil
+    if not (own or inFns or inSets) then return nil end
+    local best, bestDmx, low, lowDmx = nil, nil, nil, nil
+    for st in sets:gmatch('[^;]+') do
+        local q = {}; for y in (st .. '~'):gmatch('([^~]*)~') do q[#q + 1] = y end
+        local fa, nm, dmx, idx = (q[1] or ''):lower(), (q[2] or ''):lower(), tonumber(q[3]), tonumber(q[6])
+        if idx then
+            local offName = nm:match('^%s*open%s*$') or nm:match('^%s*out%s*$') or nm:match('^%s*off%s*$') or nm:match('no%s*prism') or nm:match('prism%s*out') or nm:match('prism%s*off') or nm:match('^%s*none%s*$') or nm:match('^%s*empty%s*$')
+            if offName and (own or not fa:find('prism') or nm:find('prism')) then
+                if best == nil or (dmx or 0) < (bestDmx or 1e12) then best, bestDmx = {idx, q[2] or ''}, dmx end
+            end
+            if dmx and (lowDmx == nil or dmx < lowDmx) then low, lowDmx = {idx, q[2] or ''}, dmx end
+        end
+    end
+    local pick = best or (own and low) or nil
+    if not pick then return nil end
+    return name .. '~' .. pick[1] .. '~' .. clean(pick[2]):gsub('[~;]', ' ') .. '~' .. (own and 'kanal' or (inFns and 'funkcja' or 'set'))
+end
+-- attrs: lista z attrsOf (grupa, nazwa, ladna, min, max, sety, feature, funkcje) - ta sama, z ktorej apka ma kola gobo
+local function prismOf(sf, key, attrs)
     if key and prismCache[key] ~= nil and prismCache[key] ~= '' then return prismCache[key] end
     local out, seen = {}, {}
-    local dbg = {}
-    local okc, chans = pcall(GetUIChannels, sf)
-    dbg[#dbg + 1] = 'sf=' .. tostring(sf) .. ' chans=' .. tostring(okc) .. ' ' .. (type(chans) == 'table' and #chans or type(chans))
+    for _, a in ipairs(attrs or {}) do
+        if a[2] and not seen[a[2]] then seen[a[2]] = true; local e = prismEntry(a[2], a[3], a[7], a[6], a[8]); if e then out[#out + 1] = e end end
+    end
+    local okc, chans = pcall(GetUIChannels, sf)   -- reszta kanalow (inne grupy niz Gobo / Prism)
     if okc and type(chans) == 'table' then
         for _, ui in ipairs(chans) do
             local ok3, a = pcall(GetAttributeByUIChannel, ui)
@@ -313,40 +337,18 @@ local function prismOf(sf, key)
                 local name = tostring(prop(a, 'name') or '')
                 if name ~= '' and not seen[name] then
                     seen[name] = true
-                    local pretty = tostring(prop(a, 'pretty') or '')
                     local feat, fname = prop(a, 'feature'), ''
                     if type(feat) ~= 'string' and feat ~= nil then fname = tostring(prop(feat, 'name') or '') end
                     local okc2, mn, mx, sets, fns = pcall(channelInfo, ui)
-                    sets = okc2 and sets or ''
-                    local own = (name .. ' ' .. pretty .. ' ' .. fname):lower():find('prism') ~= nil
-                    local inFns = (tostring(fns or '')):lower():find('prism') ~= nil
-                    local inSets = sets:lower():find('prism') ~= nil
-                    if own or inFns or inSets then
-                        dbg[#dbg + 1] = name .. ' own=' .. tostring(own) .. ' fn=' .. tostring(inFns) .. ' set=' .. tostring(inSets) .. ' ok=' .. tostring(okc2) .. ' sets=' .. clean(sets):sub(1, 120)
-                        local best, bestDmx, low, lowDmx = nil, nil, nil, nil
-                        for _, st in ipairs((function() local t = {}; for x in sets:gmatch('[^;]+') do t[#t + 1] = x end; return t end)()) do
-                            local q = {}; for y in (st .. '~'):gmatch('([^~]*)~') do q[#q + 1] = y end
-                            local fa, nm, dmx, idx = (q[1] or ''):lower(), (q[2] or ''):lower(), tonumber(q[3]), tonumber(q[6])
-                            if idx then
-                                local offName = nm:match('^%s*open%s*$') or nm:match('^%s*out%s*$') or nm:match('^%s*off%s*$') or nm:match('no%s*prism') or nm:match('prism%s*out') or nm:match('prism%s*off') or nm:match('^%s*none%s*$') or nm:match('^%s*empty%s*$')
-                                if offName and (own or not fa:find('prism') or nm:find('prism')) then
-                                    if best == nil or (dmx or 0) < (bestDmx or 1e12) then best, bestDmx = {idx, q[2] or ''}, dmx end
-                                end
-                                if dmx and (lowDmx == nil or dmx < lowDmx) then low, lowDmx = {idx, q[2] or ''}, dmx end
-                            end
-                        end
-                        local pick = best or (own and low) or nil
-                        if pick then
-                            out[#out + 1] = name .. '~' .. pick[1] .. '~' .. clean(pick[2]):gsub('[~;]', ' ') .. '~' .. (own and 'kanal' or (inFns and 'funkcja' or 'set'))
-                        end
-                    end
+                    local e = prismEntry(name, tostring(prop(a, 'pretty') or ''), fname, okc2 and sets or '', okc2 and fns or '')
+                    if e then out[#out + 1] = e end
                 end
             end
         end
     end
     local r = table.concat(out, ';')
     if key then prismCache[key] = r end
-    if #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = tostring(key) .. ': ' .. table.concat(dbg, ' / ') .. ' => ' .. r; PRISMDIRTY = true end
+    if #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = tostring(key) .. ': attrs=' .. #(attrs or {}) .. ' => ' .. r; PRISMDIRTY = true end
     return r
 end
 local function selectionTypes()
@@ -372,7 +374,7 @@ local function selectionTypes()
     for _, t in ipairs(types) do
         if not typeCache[t.key] then typeCache[t.key] = attrsOf(t.sf, GOBO_GROUPS) end
         t.attrs = typeCache[t.key]
-        local okp, pr = pcall(prismOf, t.sf, t.key); t.prism = okp and pr or ''
+        local okp, pr = pcall(prismOf, t.sf, t.key, t.attrs); t.prism = okp and pr or ''
         if not okp and #PRISMDBG < 6 then PRISMDBG[#PRISMDBG + 1] = 'BLAD ' .. tostring(t.key) .. ': ' .. clean(tostring(pr)); PRISMDIRTY = true end
     end
     return types
@@ -2219,9 +2221,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v101), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v102), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v101), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v102), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
