@@ -267,7 +267,7 @@ function askBox(title,inp,btns,danger){
   if(inp){field=el('input','height:44px;border-radius:8px;border:1px solid #3a3a3f;background:#000;color:#ffc71a;font:500 20px ui-monospace,Menlo,monospace;padding:0 12px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto',bx);
     field.type=inp.type==='number'?'text':'text';if(inp.type==='number')field.inputMode='decimal';field.value=inp.value||'';setTimeout(()=>{try{field.focus();field.select();}catch(e){}},60);}
   const row=el('div','display:flex;gap:8px;flex-wrap:wrap',bx);
-  const done=()=>ov.remove();
+  const done=()=>{if(field){try{field.blur();}catch(e){}}ov.remove();viewReset();};
   btns.forEach(([lab,fn],i)=>{const red=danger&&i===0;key(row,lab,'height:46px;flex:1 1 30%;font-size:14px'+(i===0?(red?';background:#ff453a;color:#fff':';background:#ffc71a;color:#1a1400'):''),null,()=>{const v=field?field.value:null;done();if(fn)fn(v);});});
   if(field)field.addEventListener('keydown',e=>{if(e.key==='Enter'){const v=field.value;done();btns[0][1]&&btns[0][1](v);}});
 }
@@ -2221,6 +2221,7 @@ showTab('Wing');
 // ---- scale to screen
 let scale=1;
 function fit(){
+  if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&scale)return;   // keyboard open: do not shrink the page, it comes back when it closes
   const vw=document.documentElement.clientWidth||window.innerWidth||1180,vh=window.innerHeight;
   scale=vw/1180;
   if(vh>200&&vh/820<scale)scale=vh/820;
@@ -2239,6 +2240,12 @@ document.addEventListener('dblclick',e=>{if(!(e.target&&/INPUT|TEXTAREA/.test(e.
 if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(visualViewport.scale>1.01){const m=document.querySelector('meta[name=viewport]');
   if(m){const c=m.content;m.content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';setTimeout(()=>{m.content=c;},50);}}});
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+// iOS keyboard (naming presets etc.) scrolls / shifts the whole page; when it closes, put everything back
+function viewReset(){[60,350,700].forEach(t=>setTimeout(()=>{if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+  window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;fit();},t));}
+document.addEventListener('focusout',e=>{if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))viewReset();});
+window.addEventListener('scroll',()=>{if(!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))&&(window.scrollY||window.scrollX))window.scrollTo(0,0);});
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))viewReset();});
 window.__fb=feedback;   // test hook
 fit();
 Object.keys(showMap).forEach(k=>{try{feedback('fb\t'+k+'\t'+showMap[k]);}catch(e){}});
