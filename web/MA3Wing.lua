@@ -302,7 +302,9 @@ local prismCache = {}
 PRISMDBG = {}
 local function prismEntry(name, pretty, fname, sets, fns)
     sets = tostring(sets or '')
-    local own = (tostring(name) .. ' ' .. tostring(pretty) .. ' ' .. tostring(fname)):lower():find('prism') ~= nil
+    local nl = (tostring(name) .. ' ' .. tostring(pretty) .. ' ' .. tostring(fname)):lower()
+    -- v104: Quantum i podobne nie maja kanalu "Prism" - pryzmat siedzi na kole efektow (EFFECTWHEEL, set "open" = bez)
+    local own = nl:find('prism') ~= nil or nl:find('effect%s*wheel') ~= nil or nl:find('fx%s*wheel') ~= nil or nl:find('effectswheel') ~= nil
     local inFns = tostring(fns or ''):lower():find('prism') ~= nil
     local inSets = sets:lower():find('prism') ~= nil
     if not (own or inFns or inSets) then return nil end
@@ -2234,9 +2236,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v103), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v104), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v103), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v104), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
