@@ -1403,6 +1403,11 @@ local lastVarCl, lastVarEsc, lastVarEnc = nil, nil, nil
 -- Zmiana rozkladana na zaznaczenie w kolejnosci zaznaczenia (wagi jak tryby Align w MA), osobna komenda na urzadzenie,
 -- potem przywrocenie tego samego zaznaczenia (w tej samej kolejnosci).
 local alLast, alSid, alVar = nil, nil, nil
+ALDBG = {}
+local function alCmd(c)   -- v95: wynik kazdej komendy (pierwsze 12) do ALDBG -> MA3Wing-show.txt na laptopie
+    local ok, r = pcall(Cmd, c)
+    if #ALDBG < 12 then ALDBG[#ALDBG + 1] = clean(c):gsub(',', ' ') .. ' => ' .. tostring(ok) .. ' ' .. clean(tostring(r)) ; ALDIRTY = true end
+end
 local function alWeight(mode, t)
     if mode == '/' then return 2 * t - 1
     elseif mode == '<' then return t
@@ -1417,21 +1422,22 @@ local function alignApply(mode, deltas)
     for a in (sel:match('#(.*)$') or ''):gmatch('[^,]+') do subs[#subs + 1] = a end
     local n = #subs
     if n < 2 then
-        for attr, d in pairs(deltas) do pcall(Cmd, string.format('Attribute "%s" At %s %g', attr, d < 0 and '-' or '+', math.abs(d))) end
+        for attr, d in pairs(deltas) do alCmd(string.format('Attribute "%s" At %s %g', attr, d < 0 and '-' or '+', math.abs(d))) end
         return
     end
     for i, addr in ipairs(subs) do
         local w = alWeight(mode, (i - 1) / (n - 1))
         for attr, d in pairs(deltas) do
             local v = math.floor(w * d * 100 + 0.5) / 100
-            if v ~= 0 then pcall(Cmd, string.format('Fixture %s Attribute "%s" At %s %g', addr, attr, v < 0 and '-' or '+', math.abs(v))) end
+            if v ~= 0 then alCmd(string.format('Fixture %s Attribute "%s" At %s %g', addr, attr, v < 0 and '-' or '+', math.abs(v))) end
         end
     end
-    pcall(Cmd, 'ClearSelection')
-    pcall(Cmd, 'Fixture ' .. table.concat(subs, ' + '))
+    alCmd('ClearSelection')
+    alCmd('Fixture ' .. table.concat(subs, ' + '))
 end
 local function alignFeed(t)
     local sid, mode, rest = t:match('^([^|]*)|([^|]*)|(.*)$')
+    if #ALDBG < 12 then ALDBG[#ALDBG + 1] = 'FEED ' .. clean(t):gsub(',', ' ') .. ' sel=' .. clean(selectionList()):gsub(',', ' '); ALDIRTY = true end
     if not sid then return end
     local m = {}
     for k, v in rest:gmatch('([^=;]+)=([^;]+)') do m[k] = tonumber(v) end
@@ -1498,7 +1504,8 @@ local function stateLines(page, vals, attrs, execs, cmd, pools, poolKeys, lays, 
     for _, kv in ipairs(PFXL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(PBL) do put(kv[1], kv[2]) end
     for _, kv in ipairs(SQL) do put(kv[1], kv[2]) end
-    put('SCRDBG', ''); put('SEQPROPS', '')   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
+    put('SCRDBG', ''); put('SEQPROPS', '')
+    put('ALDBG', table.concat(ALDBG, ' ## '))   -- v93: diagnostyka wylaczona (czysci ~60 kB w pamieci mostu i na iPadzie)
     if SCR7[1] then put('SCR7', SCR7[1]); put('SCR7V', SCR7[2] or '') end
     do local fl = {}; for ex, pg in pairs(FIXMAP) do fl[#fl + 1] = ex .. ':' .. pg end; table.sort(fl); put('FIX', table.concat(fl, ',')) end
     if not liveSep then for _, kv in ipairs(LIVEL) do put(kv[1], kv[2]) end end   -- v68: onPC - LIVE idzie osobnym malym plikiem
@@ -2102,9 +2109,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v94), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v95), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v94), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v95), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2172,6 +2179,7 @@ local function run()
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
         if tick % 3 == 1 then local okb, chb = pcall(pbUpdate); if okb and chb then changed = true end end   -- v80: strona Playbacks
         if tick % 4 == 0 then local okq, chq = pcall(sqUpdate); if okq and chq then changed = true end end   -- v85: graja/zaznaczona sekwencja
+        if ALDIRTY then ALDIRTY = false; changed = true end   -- v95: diagnostyka Align
         if tick % 20 == 5 then local oks, ch = pcall(scr7Scan); if not oks then if tick < 100 then say('maly ekran: blad ' .. tostring(ch)) end elseif ch then changed = true end end   -- v90: maly ekran na zywo
         if tick % 10 == 4 then local okx, chx = pcall(pfxTick); if okx and chx then changed = true end end   -- v77: urzadzenia w presetach
         if tick % 50 == 5 then local okf, chf = pcall(fixScan); if okf and chf then changed = true; lastExecSig = nil end end   -- v73: zafiksowane egzekutory
