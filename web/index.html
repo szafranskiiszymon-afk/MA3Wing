@@ -1837,10 +1837,20 @@ let calcView='calc';try{calcView=localStorage.getItem('ma3wing.calcview')||'calc
 function padSave(){try{localStorage.setItem('ma3wing.calcview',calcView);}catch(e){}}
 cBox.style.position='relative';
 const cPadView=el('div','position:absolute;left:0;right:0;top:44px;bottom:0;display:none;gap:10px;padding:10px;background:#1a1a1d',cBox);
-const PAD={fine:false,lock:'',acc:{p:0,t:0},tot:{p:0,t:0},timer:null,dot:[]};
+const PAD={align:0,fine:false,lock:'',acc:{p:0,t:0},tot:{p:0,t:0},timer:null,dot:[]};
 function padFlush(){PAD.timer=null;
-  [['Pan','p'],['Tilt','t']].forEach(([a,k])=>{const v=Math.round(PAD.acc[k]*10)/10;if(Math.abs(v)>=0.1){PAD.acc[k]-=v;cmdSend('Attribute "'+a+'" At '+(v>0?'+ ':'- ')+Math.abs(v));}});
+  [['Pan','p'],['Tilt','t']].forEach(([a,k])=>{const v=Math.round(PAD.acc[k]*10)/10;if(Math.abs(v)>=0.1){PAD.acc[k]-=v;cmdSend('Attribute "'+a+'" At '+padAlignExpr(v));}});
   padReadout();}
+// Align (like MA's Align key): the change is spread over the selection order with Thru, so fixtures fan out
+const ALIGN_MODES=['Off','/','<','>','><','<>'];
+function padAlignExpr(v){const sg=x=>(x>=0?'+ ':'- ')+Math.abs(Math.round(x*10)/10);
+  switch(ALIGN_MODES[PAD.align]){
+    case '/':return sg(-v)+' Thru '+sg(v);              // fan: first and last move opposite ways, centre stays
+    case '<':return '+ 0 Thru '+sg(v);                  // first stays, last moves the most
+    case '>':return sg(v)+' Thru + 0';                  // first moves the most, last stays
+    case '><':return sg(v)+' Thru + 0 Thru '+sg(v);     // ends move, centre stays
+    case '<>':return '+ 0 Thru '+sg(v)+' Thru + 0';     // centre moves, ends stay
+    default:return sg(v);}}
 function padReadout(){document.querySelectorAll('.padRead').forEach(e=>{e.innerHTML='<span style="color:#8e8e93">Pan</span>&nbsp;<b style="color:#ffc71a">'+(PAD.tot.p>=0?'+':'')+PAD.tot.p.toFixed(1)+'°</b> &nbsp; <span style="color:#8e8e93">Tilt</span>&nbsp;<b style="color:#ffc71a">'+(PAD.tot.t>=0?'+':'')+PAD.tot.t.toFixed(1)+'°</b>';});}
 function makePad(parent,big){
   const wrap=el('div','flex:1;min-width:0;display:flex;flex-direction:column;gap:6px',parent);
@@ -1863,7 +1873,9 @@ function makePad(parent,big){
   pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
   const side=el('div','display:flex;flex-direction:column;gap:6px;width:'+(big?'110':'130')+'px;flex:none',parent);
   const btn=(t,f)=>key(side,t,'flex:1;min-height:0;font-size:13px;white-space:normal;line-height:1.1',f);
-  const paint=()=>{[[bF,PAD.fine],[bP,PAD.lock==='p'],[bT,PAD.lock==='t']].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});};
+  const paint=()=>{[[bA,PAD.align>0],[bF,PAD.fine],[bP,PAD.lock==='p'],[bT,PAD.lock==='t']].forEach(([b,o])=>{b.style.background=o?'#ffc71a':'';b.style.color=o?'#1a1400':'';});
+    bA.innerHTML='Align<br><span class="sub" style="font:700 15px ui-monospace,Menlo,monospace">'+(PAD.align?ALIGN_MODES[PAD.align]:'Off')+'</span>';};
+  const bA=btn('Align',()=>{PAD.align=(PAD.align+1)%ALIGN_MODES.length;padPaintAll();});
   const bF=btn('Fine',()=>{PAD.fine=!PAD.fine;padPaintAll();});
   const bP=btn('Tylko Pan',()=>{PAD.lock=PAD.lock==='p'?'':'p';padPaintAll();});
   const bT=btn('Tylko Tilt',()=>{PAD.lock=PAD.lock==='t'?'':'t';padPaintAll();});
