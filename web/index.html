@@ -162,7 +162,7 @@ function feedback(line){
   const p=line.split('\t');if(p[0]!=='fb')return;
   rememberShow(p[1]||'',p[2]||'');
   if(/^PCOL4\.\d+$/.test(p[1]||'')){PCOL[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(poolTimer);poolTimer=setTimeout(()=>{if(curTab==='Views')renderViews();else renderPool();},120);return;}
-  if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();},120);return;}
+  if(/^PINF3\.\d+$/.test(p[1]||'')){PINF[+p[1].slice(6)]=(p[2]||'').split('|');clearTimeout(goboTimer);goboTimer=setTimeout(()=>{if(curTab==='Presets'&&presetType===3)renderGobo();else if(curTab==='Views'&&vPresetType===3&&!vEdit)renderPanel();},120);return;}
   if(/^(TYPE|TATTR)/.test(p[1]||'')){typeFeedback(p[1],p[2]||'');return;}
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
@@ -1090,6 +1090,15 @@ function fxIcon(name,size){
   if(!g)return '';
   return '<svg viewBox="0 0 50 50" style="width:'+size+'px;height:'+size+'px;background:#111;border-radius:8px">'+g+'</svg>';
 }
+// picture + label of a gobo preset (also used by the Views tab)
+function goboIconFor(n,sz){const P=POOLS['PRE3.'];const it=P.items[n]||{},inf=PINF[n]||[],img=inf[3]||'',setName=inf[4]||'';
+  const generic=!it.name||/^Preset \d+$/i.test(it.name);
+  const rk=rotStep(n);
+  let label=generic&&setName&&!/^no feature$/i.test(setName)?setName:(it.name||'Preset 3.'+n);
+  if(rk!==null&&generic&&!setName)label=rk===0?'Stop':(rk<0?'<'.repeat(Math.min(-rk,3)):'>'.repeat(Math.min(rk,3)))+(Math.abs(rk)>3?' '+Math.abs(rk):'');
+  const isOpen=/open/i.test(label)||/^open$/i.test(setName);
+  const icon=(rk!==null?rotIcon(rk,sz):'')||(goboIsRot(n)?speedIcon(setName||it.name,sz):'')||sunImg(inf[0],setName||it.name)||setIcon({img:img,name:isOpen?'open':label},sz)||fxIcon(it.name||label,sz)||fxIcon(setName,sz)||'';
+  return {label:label,icon:icon};}
 // Your gobo presets (pool 3) with picture + fixture type from the preset (plugin v22+: PINF3.n=type|fid|attr|img|channelset)
 let goboKind='all';
 function goboIsRot(n){return /pos|rot|spin|index/i.test((PINF[n]||[])[2]||'');}
@@ -1153,13 +1162,7 @@ function renderGobo(){
   swipePager(grid,d=>{goboPg=Math.max(0,Math.min(pages-1,goboPg+d));renderGobo();});
   list.slice(goboPg*PER,(goboPg+1)*PER).forEach(n=>{
     if(n===null){el('div','',grid);return;}
-    const it=P.items[n]||{},inf=PINF[n]||[],img=inf[3]||'',setName=inf[4]||'';
-    const generic=!it.name||/^Preset \d+$/i.test(it.name);
-    const rk=rotStep(n);
-    let label=generic&&setName&&!/^no feature$/i.test(setName)?setName:(it.name||'Preset 3.'+n);
-    if(rk!==null&&generic&&!setName)label=rk===0?'Stop':(rk<0?'<'.repeat(Math.min(-rk,3)):'>'.repeat(Math.min(rk,3)))+(Math.abs(rk)>3?' '+Math.abs(rk):'');
-    const isOpen=/open/i.test(label)||/^open$/i.test(setName);
-    const icon=(rk!==null?rotIcon(rk,44):'')||(goboIsRot(n)?speedIcon(setName||it.name,44):'')||sunImg(inf[0],setName||it.name)||setIcon({img:img,name:isOpen?'open':label},44)||fxIcon(it.name||label,44)||fxIcon(setName,44)||'<span style="display:inline-block;width:44px;height:44px"></span>';
+    const it=P.items[n]||{},inf=PINF[n]||[];const gi=goboIconFor(n,44),label=gi.label,icon=gi.icon||'<span style="display:inline-block;width:44px;height:44px"></span>';
     const b=tapKey(grid,'<span style="position:absolute;left:4px;top:2px;font-size:10px;opacity:.85">3.'+n+'</span>'+
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:3px">'+icon+
       '<span style="font-size:10px;line-height:1.1;max-height:2.2em;overflow:hidden;text-align:center;white-space:normal;word-break:break-word;max-width:100%;padding:0 3px;box-sizing:border-box">'+esc(label.replace(/\s+select$/i,''))+'</span></div>',
@@ -1585,7 +1588,11 @@ function renderPanel(){
     const b=tapKey(pGrid,'','height:auto;white-space:normal;line-height:1.2;font-size:12px',()=>{vLastP=id;renderPanel();objTap('Preset '+id,'At Preset '+id);});b.classList.add('pc');
     b._swipe=()=>({obj:'Preset '+id,exists:!!it,name:it&&it.name,label:it&&it.name?it.name+' (Preset '+id+')':'Preset '+id});
     styleObj(b,it&&it.col?it:null,it?it.name:'Preset '+id,id,vLastP===id);
-    if(vPresetType===4)colFill(b,n,it&&it.col);});
+    if(vPresetType===4)colFill(b,n,it&&it.col);
+    if(vPresetType===3){const gi=goboIconFor(n,24);if(gi.icon){   // gobo picture like in the Presets tab
+      b.innerHTML='<span style="position:absolute;left:4px;top:1px;font-size:9px;opacity:.8">'+id+'</span><div style="display:flex;align-items:center;gap:5px;width:100%;padding:8px 3px 0;box-sizing:border-box">'+gi.icon+
+        '<span style="flex:1;min-width:0;font-size:10.5px;line-height:1.1;max-height:2.3em;overflow:hidden;text-align:left;word-break:break-word">'+esc(gi.label.replace(/\s+select$/i,''))+'</span></div>';
+      b.style.position='relative';b.style.padding='0';}}});
   gEdit.style.background=vEdit==='g'?'#ffc71a':'';gEdit.style.color=vEdit==='g'?'#1a1400':'';
   pEdit.style.background=vEdit&&vEdit!=='g'?'#ffc71a':'';pEdit.style.color=vEdit&&vEdit!=='g'?'#1a1400':'';
 }
