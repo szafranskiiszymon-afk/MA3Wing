@@ -127,7 +127,7 @@ let connStart=0,stuckSince=0,lastMsgAt=0;
 setInterval(()=>{if(window.MA3_DEMO||document.hidden)return;const now=Date.now();
   if(!ws){connect();return;}
   if(ws.readyState===0&&now-connStart>8000){reconnectNow();return;}            // still connecting after 8 s
-  if(ws.readyState===1){if(now-connStart<15000)return;                          // just connected: the first big batch of data takes a while
+  if(ws.readyState===1){if(now-connStart<40000)return;                          // just connected: the first big batch of data takes a while
     try{ws.send('ping');}catch(e){reconnectNow();return;}   // bridge ignores it
     // dead only if our data does not leave AND nothing came from the bridge for a long time
     if(ws.bufferedAmount>0&&now-lastMsgAt>12000){if(!stuckSince)stuckSince=now;else if(now-stuckSince>8000){stuckSince=0;reconnectNow();}}else stuckSince=0;}

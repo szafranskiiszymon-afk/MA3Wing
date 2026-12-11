@@ -209,7 +209,7 @@ $fbCache = [ordered]@{}   # ostatnie pozycje faderow z MA, dla nowo podlaczonych
 $cacheDirty = $false; $lastCacheSave = [DateTime]::Now
 if (Test-Path $CacheFile) {
     try {
-        foreach ($l in [IO.File]::ReadAllLines($CacheFile)) { $i = $l.IndexOf('='); if ($i -gt 0) { $fbCache[$l.Substring(0, $i)] = $l.Substring($i + 1) } }
+        foreach ($l in [IO.File]::ReadAllLines($CacheFile)) { $i = $l.IndexOf('='); if ($i -gt 0) { $kk = $l.Substring(0, $i); if ($kk -notmatch '^(SCRDBG|SEQPROPS)$') { $fbCache[$kk] = $l.Substring($i + 1) } } }
         Write-Host "  wczytano zapamietane dane show ($($fbCache.Count) pozycji) - layouty, pule, nazwy" -ForegroundColor DarkGray
     } catch {}
 }
@@ -353,6 +353,7 @@ function Read-NetState([string]$payload) {
             for ($j = 1; $j -le $e.n; $j++) { [void]$sbp.Append($e.p[$j]) }
             $script:netParts.Remove($base); $k = $base; $v = $sbp.ToString()
         }
+        if ($k -eq 'SCRDBG' -or $k -eq 'SEQPROPS') { [void]$script:fbCache.Remove($k); continue }   # diagnostyka - nie do iPada
         if ($script:fbCache[$k] -ne $v) {
             $script:fbCache[$k] = $v; $n++
             if ($batch.Length) { [void]$batch.Append("`n") }
@@ -426,15 +427,32 @@ function Read-LiveFile {
     if ($batch.Length) { Send-ToClients $batch.ToString() }
 }
 
+# v2: wysylanie z kolejka. Wczesniej: jesli poprzednie wysylanie trwalo > 300 ms (duza paczka na slabym Wi-Fi),
+# most uznawal iPada za martwego i zrywal polaczenie -> iPad laczyl sie od nowa -> znowu cala paczka -> petla bez sterowania.
+# Teraz kolejne wiadomosci czekaja w kolejce i ida razem, gdy poprzednia dojdzie; zrywamy dopiero po 25 s bez postepu.
 function Send-Client($c, [string]$text) {
     if ($c.Dead) { return }
     if ($c.SendTask -and -not $c.SendTask.IsCompleted) {
-        try { if (-not $c.SendTask.Wait(300)) { $c.Dead = $true; return } } catch { $c.Dead = $true; return }
+        if (([DateTime]::Now - $c.SendAt).TotalSeconds -gt 25) { $c.Dead = $true; return }
+        [void]$c.Queue.Add($text); return
     }
+    if ($c.SendTask -and ($c.SendTask.IsFaulted -or $c.SendTask.IsCanceled)) { $c.Dead = $true; return }
     try {
         $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+        $c.SendAt = [DateTime]::Now
         $c.SendTask = $c.Ws.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $cancel)
     } catch { $c.Dead = $true }
+}
+function Flush-Clients {
+    foreach ($c in @($clients)) {
+        if ($c.Dead -or $c.Queue.Count -eq 0) { continue }
+        if ($c.SendTask -and -not $c.SendTask.IsCompleted) {
+            if (([DateTime]::Now - $c.SendAt).TotalSeconds -gt 25) { $c.Dead = $true }
+            continue
+        }
+        $t = ($c.Queue -join "`n"); $c.Queue.Clear()
+        Send-Client $c $t
+    }
 }
 function Send-ToClients([string]$text) {
     foreach ($c in @($clients)) { Send-Client $c $text }
@@ -593,6 +611,7 @@ try {
         if (([DateTime]::Now - $script:oscCheckAt).TotalSeconds -ge 3) { $script:oscCheckAt = [DateTime]::Now; try { Test-OscInput } catch {} }
         Read-StateFile
         Read-LiveFile
+        Flush-Clients
         Save-Cache
         foreach ($c in @($clients)) {
             if ($c.Dead) {
@@ -618,7 +637,7 @@ try {
                     $wsc = $ctx.AcceptWebSocketAsync([NullString]::Value).GetAwaiter().GetResult()
                     $buf = New-Object byte[] 16384
                     $seg = [ArraySegment[byte]]::new($buf)
-                    $c = [pscustomobject]@{ Ws = $wsc.WebSocket; Buf = $buf; Seg = $seg; Text = ''; Who = $ctx.Request.RemoteEndPoint.Address.ToString(); Task = $null; SendTask = $null; Dead = $false }
+                    $c = [pscustomobject]@{ Ws = $wsc.WebSocket; Buf = $buf; Seg = $seg; Text = ''; Who = $ctx.Request.RemoteEndPoint.Address.ToString(); Task = $null; SendTask = $null; Dead = $false; Queue = (New-Object System.Collections.Generic.List[string]); SendAt = [DateTime]::Now }
                     $c.Task = $c.Ws.ReceiveAsync($seg, $cancel)
                     [void]$clients.Add($c)
                     Write-Host "Polaczono: $($c.Who)" -ForegroundColor Green
