@@ -171,7 +171,7 @@ function feedback(line){
   if(p[1]==='CAP'){CAP_ENC=/\benc\b/.test(p[2]||'');return;}
   if(p[1]==='OSCIN'){osc(p[2]==='0'?'⚠ onPC nie odbiera OSC – sprawdź, czy onPC jest w sesji i czy OSC Input jest włączony. Komendy idą przez wtyczkę, przyciski i fadery nie działają.':'onPC znowu odbiera OSC');return;}
   if(/^(EXI|CUEN|CUECUR|CUE\d+)$/.test(p[1]||'')){execFeedback(p[1],p[2]||'');return;}
-  if(p[1]==='LIVE'||p[1]==='LIVEMSG'){liveFeedback(p[1],p[2]||'');return;}
+  if(p[1]==='LIVE'||p[1]==='LIVEMSG'||p[1]==='LIVED'){liveFeedback(p[1],p[2]||'');return;}
   if(p[1]==='FIX'){FIXP={};(p[2]||'').split(',').forEach(x=>{const q=x.split(':');if(q[1])FIXP[+q[0]]=+q[1];});return;}
   if(/^PFX\d+\.\d+$/.test(p[1]||'')){pfxFeedback(p[1],p[2]||'');return;}
   if(p[1]==='PB'){pbFeedback(p[2]||'');return;}
@@ -1679,6 +1679,11 @@ function liveReq(force){const want=(LIVE.on&&curTab==='Views'&&!document.hidden&
   if(!force&&key===LIVE.sent)return;LIVE.sent=key;if(!wsOk)return;LIVE.seq++;try{ws.send('!live\t-\t'+LIVE.seq+'|'+want);}catch(e){}}
 function liveFeedback(k,v){
   if(k==='LIVEMSG'){LIVE.msg=v;paintLiveK();return;}
+  const now=performance.now();if(LIVE.at){const d=now-LIVE.at;if(d>30&&d<1500)LIVE.dt=LIVE.dt?LIVE.dt*0.8+d*0.2:d;}LIVE.at=now;   // average time between samples -> fade length
+  if(k==='LIVED'){   // plugin v106: only the tiles that changed since the last sample
+    const b=v.indexOf('|'),i=v.indexOf('#');if(i<0)return;const lay=+v.slice(b+1,i)||0;if(lay!==LIVE.lay||!LIVE.map)return;
+    v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0]){LIVE.map[q[0]]={i:+q[1]||0,c:q[2]||''};if(q[0].indexOf('.')>0)(LIVE.sub||(LIVE.sub={}))[parseInt(q[0],10)]=1;}});
+    paintLive();return;}
   const i=v.indexOf('#');LIVE.lay=+v.slice(0,i)||0;LIVE.map={};
   LIVE.sub={};v.slice(i+1).split(';').forEach(x=>{const q=x.split(':');if(q[0]){LIVE.map[q[0]]={i:+q[1]||0,c:q[2]||''};if(q[0].indexOf('.')>0)LIVE.sub[parseInt(q[0],10)]=1;}});
   paintLive();}
@@ -1689,8 +1694,10 @@ function paintLive(){const on=LIVE.on&&LIVE.lay===curLay;   // light-weight: onl
     if(sig===(o.lvSig||''))return;o.lvSig=sig;
     if(!o.lv){o.lv=el('div','position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;border-radius:inherit;opacity:0',null);o.b.insertBefore(o.lv,o.b.firstChild);
       o.b.querySelectorAll('span').forEach(sp=>{sp.style.position='relative';});o.b.style.textShadow='0 0 3px #000,0 1px 2px #000';}
+    // glide to the new value over about one sample interval, so effects move smoothly instead of jumping
+    const ms=Math.round(Math.max(60,Math.min(350,(LIVE.dt||150)*0.9)));if(o.lvMs!==ms){o.lvMs=ms;o.lv.style.transition='opacity '+ms+'ms linear, background-color '+ms+'ms linear';}
     if(!sig){o.lv.style.opacity='0';return;}
-    o.lv.style.background=/^[0-9a-f]{6}$/i.test(L.c)?'#'+L.c:'#ffffff';
+    o.lv.style.backgroundColor=/^[0-9a-f]{6}$/i.test(L.c)?'#'+L.c:'#ffffff';
     o.lv.style.opacity=String(Math.min(1,0.15+L.i/100*0.85));});}
 document.addEventListener('visibilitychange',()=>liveReq());
 function renderViews(){

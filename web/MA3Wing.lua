@@ -1244,6 +1244,7 @@ end
 -- ===== v49: LIVE - jak swieca urzadzenia w layoucie (jasnosc + kolor z wyjscia DMX) =====
 -- iPad prosi: "seq|nrLayoutu" (0 = wylacz) przez MA3Wing-live.txt albo zmienna MA3W_LIVE
 local LIVEL, liveLay, liveMap, liveMsg, liveDump = {}, 0, nil, '', false
+local liveLastE, liveFullLay, liveFullTick, liveDSeq = {}, -1, -999, 0   -- v106: roznice LIVE
 local LIVE_ATTR = {Dimmer = 'dim', ColorRGB_R = 'r', ColorRGB_G = 'g', ColorRGB_B = 'b', ColorAdd_R = 'r', ColorAdd_G = 'g', ColorAdd_B = 'b',
     ColorRGB_C = 'c', ColorRGB_M = 'm', ColorRGB_Y = 'y', ColorSub_C = 'c', ColorSub_M = 'm', ColorSub_Y = 'y', ColorAdd_W = 'w', ColorRGB_W = 'w', Color1 = 'wheel'}
 local function livePropNum(h, names)
@@ -2238,9 +2239,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v105), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v106), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v105), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v106), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
@@ -2286,9 +2287,25 @@ local function run()
             if okq and ssig ~= seqSig then SEQL, seqSig, changed = sl, ssig, true end
         end
         liveSep = not net
-        if liveLay ~= 0 and (net and tick % (((liveN or 0) > 200) and 5 or 2) == 0 or (not net and ((liveN or 0) <= 200 or tick % 2 == 0))) then   -- konsola: ~5x/s, duze layouty ~2x/s   -- v68: LIVE ~10x/s (duze layouty ~5x/s), tylko gdy iPad patrzy na layout
+        if liveLay ~= 0 and (net and tick % (((liveN or 0) > 200) and 2 or 1) == 0 or (not net and ((liveN or 0) <= 200 or tick % 2 == 0))) then   -- v106: konsola co tik (~10/s), wysylane tylko zmiany   -- konsola: ~5x/s, duze layouty ~2x/s   -- v68: LIVE ~10x/s (duze layouty ~5x/s), tylko gdy iPad patrzy na layout
             local okl, lv = pcall(liveCompute)
-            if okl and lv then
+            if okl and lv and net then
+                -- v106: przy efektach caly LIVE (kilka kB, kilka SendOSC) co probke dlawil lacze -> skoki na iPadzie.
+                -- Teraz: pelny stan przy zmianie layoutu i co ~3 s, a pomiedzy tylko zmienione kafle (LIVED).
+                local cur, diff = {}, {}
+                for e in lv:gmatch('[^;]+') do local k = e:match('^([^:]+):'); if k then cur[k] = e; if liveLastE[k] ~= e then diff[#diff + 1] = e end end end
+                for k, _ in pairs(liveLastE) do if not cur[k] then diff[#diff + 1] = k .. ':0:' end end
+                liveLastE = cur
+                local full = (liveLay ~= liveFullLay) or (tick - liveFullTick >= 30)
+                local L1 = LIVEL[1] and LIVEL[1][2] or nil
+                if full then liveFullLay, liveFullTick = liveLay, tick; L1 = liveLay .. '#' .. lv end
+                local L3 = LIVEL[3] and LIVEL[3][2] or ''
+                if not full and #diff > 0 then liveDSeq = liveDSeq + 1; L3 = liveDSeq .. '|' .. liveLay .. '#' .. table.concat(diff, ';') end
+                local nl = {{'LIVE', L1 or (liveLay .. '#' .. lv)}, {'LIVEMSG', clean(liveMsg)}, {'LIVED', L3}}
+                if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) or nl[3][2] ~= (LIVEL[3] and LIVEL[3][2]) then
+                    LIVEL = nl; changed = true
+                end
+            elseif okl and lv then
                 local nl = {{'LIVE', liveLay .. '#' .. lv}, {'LIVEMSG', clean(liveMsg)}}
                 if nl[1][2] ~= (LIVEL[1] and LIVEL[1][2]) or nl[2][2] ~= (LIVEL[2] and LIVEL[2][2]) then
                     LIVEL = nl
@@ -2302,7 +2319,7 @@ local function run()
                 pcall(function() local f = io.open([[C:\Users\szafr\OneDrive\Desktop\SLT_MA3WING\MA3Wing-livedump.txt]], 'a'); if f then f:write('BLAD LIVE: ', tostring(lv), '\n'); f:close() end end)
             end
         elseif liveLay == 0 and #LIVEL > 0 then
-            LIVEL = {}
+            LIVEL = {}; liveLastE = {}; liveFullLay = -1
             if liveSep then liveOutWrite('0#', '') else changed = true end
         end
         if tick % 3 == 2 then local okm, ch = pcall(msUpdate); if okm and ch then changed = true end end   -- v71: fadery sekcji Master
