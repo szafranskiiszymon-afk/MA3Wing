@@ -1406,7 +1406,7 @@ local alLast, alSid, alVar = nil, nil, nil
 ALDBG = {}
 local function alCmd(c)   -- v95: wynik kazdej komendy (pierwsze 12) do ALDBG -> MA3Wing-show.txt na laptopie
     local ok, r = pcall(Cmd, c)
-    if #ALDBG < 12 then ALDBG[#ALDBG + 1] = clean(c):gsub(',', ' ') .. ' => ' .. tostring(ok) .. ' ' .. clean(tostring(r)) ; ALDIRTY = true end
+    if #ALDBG < 20 then ALDBG[#ALDBG + 1] = clean(c):gsub(',', ' ') .. ' => ' .. tostring(ok) .. ' ' .. clean(tostring(r)) ; ALDIRTY = true end
 end
 local function alWeight(mode, t)
     if mode == '/' then return 2 * t - 1
@@ -1425,11 +1425,17 @@ local function alignApply(mode, deltas)
         for attr, d in pairs(deltas) do alCmd(string.format('Attribute "%s" At %s %g', attr, d < 0 and '-' or '+', math.abs(d))) end
         return
     end
+    -- v96: przed kazdym urzadzeniem ClearSelection - inaczej pierwsze "Fixture X" DOKLADA X do istniejacego zaznaczenia
+    -- i zmiana idzie na wszystkie, a nastepne ja znosza (efekt: nic sie nie rusza)
     for i, addr in ipairs(subs) do
         local w = alWeight(mode, (i - 1) / (n - 1))
+        local first = true
         for attr, d in pairs(deltas) do
             local v = math.floor(w * d * 100 + 0.5) / 100
-            if v ~= 0 then alCmd(string.format('Fixture %s Attribute "%s" At %s %g', addr, attr, v < 0 and '-' or '+', math.abs(v))) end
+            if v ~= 0 then
+                if first then alCmd('ClearSelection'); alCmd('Fixture ' .. addr); first = false end
+                alCmd(string.format('Attribute "%s" At %s %g', attr, v < 0 and '-' or '+', math.abs(v)))
+            end
         end
     end
     alCmd('ClearSelection')
@@ -2109,9 +2115,9 @@ local function run()
         netLast = {}
         if AUTO_OSC then local oka, ea = pcall(oscAuto, false); if not oka then say('AUTO OSC: blad ' .. tostring(ea) .. ' - ustaw linie recznie') end end
         netSendRaw(enc('HELLO=1'))
-        say('start (v95), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
+        say('start (v96), TRYB SIECIOWY: SendOSC przez linie OSC ' .. OSC_LINE .. ' (ustaw w niej IP laptopa z mostem, Send=Yes)')
     else
-        say('start (v95), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
+        say('start (v96), plik: ' .. file .. ', fader 201 = ' .. tostring(faderValue(201)))
     end
     -- (v69/v70 diagnostyka sekcji Master wylaczona - przypisanie czyta msScan)
 
