@@ -459,6 +459,7 @@ const KEYCYCLE={Assign:['Assign','Label'],Fixture:['Fixture','Selection'],Channe
   Move:['Move','Exchange'],Select:['Select','Collect'],Stomp:['Stomp','Capture'],Cue:['Cue','Part'],Goto:['Goto','Load'],Store:['Store'],Time:['Time']};
 function pad(kind,v){
   const c=S.cmd;
+  if((kind==='clear'||kind==='esc')&&typeof PAD!=='undefined'&&PAD.align){PAD.align=0;padPaintAll();}   // Esc / Clear also switch Align off
   if(kind==='d'){const t=(c&&!/[0-9. ]$/.test(c))?' '+v:v;typeText(t);S.cmd=c+t;}
   else if(kind==='dot'){if(/\.$/.test(c)){S.cmd=c.slice(0,-1).replace(/\s*$/,' ')+'Zero ';osc('. . = Zero');}else{typeText('.');S.cmd=c+'.';}}
   else if(kind==='kw'){
